@@ -3,9 +3,9 @@ package logger
 import (
 	"os"
 
-	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 )
 
 type Logger struct {

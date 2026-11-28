@@ -1,15 +1,16 @@
 package di
 
 import (
+	"github.com/google/wire"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	adapterhttp "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/metric"
+	adaptergorm "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/logger"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/services"
-	"github.com/google/wire"
 )
 
 var MainBindingSet = wire.NewSet(
@@ -38,6 +39,7 @@ var MetricSet = wire.NewSet(
 var AdapterSet = wire.NewSet(
 	adapterhttp.NewFiber,
 	metric.NewMetricServer,
+	adaptergorm.ProvideGorm,
 )
 
 var HandlerSet = wire.NewSet(

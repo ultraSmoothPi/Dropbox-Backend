@@ -1,9 +1,13 @@
 package http
 
 import (
-	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
+	"errors"
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/rs/zerolog/log"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/dto"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 )
 
 type Fiber struct {
@@ -16,6 +20,20 @@ func (f *Fiber) Start() error {
 	return f.app.Listen(":" + f.cfg.HTTP.Port)
 }
 
+// errorHandler turns every error into JSON: {"message": "..."}.
+// Errors created with fiber.NewError keep their status code and message.
+// Any other error is an unexpected bug: it is logged, and the client only sees
+// a generic 500 so internal details do not leak.
+func errorHandler(c *fiber.Ctx, err error) error {
+	var fiberErr *fiber.Error
+	if errors.As(err, &fiberErr) {
+		return c.Status(fiberErr.Code).JSON(dto.ErrorResponse{Message: fiberErr.Message})
+	}
+
+	log.Error().Err(err).Str("path", c.Path()).Msg("[http.errorHandler] Unhandled error")
+	return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Message: "internal server error"})
+}
+
 func NewFiber(
 	cfg *config.Config,
 	router *Router,
@@ -23,6 +41,7 @@ func NewFiber(
 	fiberConfig := fiber.Config{
 		AppName:               cfg.AppName,
 		DisableStartupMessage: true,
+		ErrorHandler:          errorHandler,
 	}
 
 	app := fiber.New(fiberConfig)
@@ -30,7 +49,9 @@ func NewFiber(
 	router.Register(app)
 
 	cleanup := func() {
-		if err := app.Shutdown(); err != nil {
+		// Give open requests (and later, WebSocket connections) up to 5s to
+		// finish, then close them. Docker kills the container after 10s.
+		if err := app.ShutdownWithTimeout(5 * time.Second); err != nil {
 			log.Error().Err(err).Msg("Failed to shutdown HTTP server")
 		}
 	}

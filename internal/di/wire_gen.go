@@ -10,6 +10,7 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/metric"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/logger"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
@@ -24,19 +25,25 @@ func InitializeApp() (*Application, func(), error) {
 		return nil, nil, err
 	}
 	loggerLogger := logger.NewLogger(configConfig)
-	generalRepository := repositories.NewGeneralRepository()
+	db, cleanup, err := gorm.ProvideGorm(configConfig)
+	if err != nil {
+		return nil, nil, err
+	}
+	generalRepository := repositories.NewGeneralRepository(db)
 	generalService := services.NewGeneralService(generalRepository)
 	generalHandler := handlers.NewGeneralHandler(generalService)
 	router := &http.Router{
 		GeneralHandler: generalHandler,
 	}
-	fiber, cleanup, err := http.NewFiber(configConfig, router)
+	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
+		cleanup()
 		return nil, nil, err
 	}
 	registry := metric.NewRegistry()
-	metricServer, cleanup2, err := metric.NewMetricServer(configConfig, registry)
+	metricServer, cleanup3, err := metric.NewMetricServer(configConfig, registry)
 	if err != nil {
+		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
@@ -47,6 +54,7 @@ func InitializeApp() (*Application, func(), error) {
 		Metric:     metricServer,
 	}
 	return application, func() {
+		cleanup3()
 		cleanup2()
 		cleanup()
 	}, nil

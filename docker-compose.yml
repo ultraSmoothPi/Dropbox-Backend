@@ -1,0 +1,25 @@
+# Local development only: starts TimescaleDB (Postgres + time-series) on your machine.
+# Production infrastructure is managed separately on the VPS.
+#
+#   docker compose up -d     start in the background
+#   docker compose down      stop (data is kept in the named volume)
+#   docker compose down -v   stop AND delete all local data
+services:
+  timescaledb:
+    image: timescale/timescaledb:2.17.2-pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: smart_dropbox
+    ports:
+      - "5432:5432"
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_dropbox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  timescaledb-data:

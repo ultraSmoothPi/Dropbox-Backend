@@ -14,7 +14,7 @@ import (
 
 type Config struct {
 	Env     string `envconfig:"ENV" default:"local"`
-	AppName string `envconfig:"APP_NAME" default:"go-template"`
+	AppName string `envconfig:"APP_NAME" default:"smart-dropbox-backend"`
 	Debug   bool   `envconfig:"DEBUG" default:"false"`
 
 	HTTP     HTTPConfig     `envconfig:"HTTP"`
@@ -73,7 +73,10 @@ func NewConfig() (*Config, error) {
 	}
 
 	if cfg.Env == "local" {
-		log.Debug().Interface("config", cfg).Msg("[Config.ProvideConfig] Config loaded")
+		// Log a copy with secrets hidden; logs end up in chats and screenshots.
+		masked := cfg
+		masked.Database.Password = "***"
+		log.Debug().Interface("config", masked).Msg("[Config.ProvideConfig] Config loaded")
 	}
 
 	return &cfg, nil

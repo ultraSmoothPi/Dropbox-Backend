@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"time"
 
-	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/rs/zerolog/log"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -21,25 +24,19 @@ func (l *GormLogger) LogMode(level logger.LogLevel) logger.Interface {
 	return l
 }
 
+// GORM passes a printf-style template plus values (e.g. "got error %v", err),
+// so the message is filled in with fmt.Sprintf before logging.
+
 func (l *GormLogger) Info(ctx context.Context, msg string, args ...interface{}) {
-	log.Info().
-		Str("msg", msg).
-		Fields(args).
-		Msg("[GORM] Gorm info")
+	log.Info().Msg("[GORM] " + fmt.Sprintf(msg, args...))
 }
 
 func (l *GormLogger) Warn(ctx context.Context, msg string, args ...interface{}) {
-	log.Warn().
-		Str("msg", msg).
-		Fields(args).
-		Msg("[GORM] Gorm warning")
+	log.Warn().Msg("[GORM] " + fmt.Sprintf(msg, args...))
 }
 
 func (l *GormLogger) Error(ctx context.Context, msg string, args ...interface{}) {
-	log.Error().
-		Str("msg", msg).
-		Fields(args).
-		Msg("[GORM] Gorm error")
+	log.Error().Msg("[GORM] " + fmt.Sprintf(msg, args...))
 }
 
 func (l *GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
@@ -53,7 +50,7 @@ func (l *GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (stri
 	}
 
 	if err != nil && (!errors.Is(err, gorm.ErrRecordNotFound)) {
-		log.Error().Fields(fields).Msg("[GORM] Query error")
+		log.Error().Err(err).Fields(fields).Msg("[GORM] Query error")
 		return
 	}
 
@@ -67,15 +64,33 @@ func (l *GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (stri
 	}
 }
 
-func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
-	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable", cfg.Database.Host, cfg.Database.Port, cfg.Database.Username, cfg.Database.Password, cfg.Database.Name)
+// buildDSN builds a postgres:// connection URL. net/url escapes special
+// characters in the username and password (@, :, /, spaces, quotes...).
+func buildDSN(db config.DatabaseConfig) string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(db.Username, db.Password),
+		Host:     net.JoinHostPort(db.Host, strconv.Itoa(db.Port)),
+		Path:     "/" + db.Name,
+		RawQuery: url.Values{"sslmode": {db.SSLMode}}.Encode(),
+	}
+	return u.String()
+}
 
+// ProvideGorm creates the database connection pool.
+//
+// It does NOT fail when the database is unreachable at startup: the server
+// starts anyway, /readyz reports 503, and the pool connects automatically as
+// soon as the database comes back. This keeps the API up during database
+// restarts and deploys.
+func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 	logger := &GormLogger{cfg: cfg}
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		QueryFields:    true,
-		TranslateError: true,
-		Logger:         logger,
+	db, err := gorm.Open(postgres.Open(buildDSN(cfg.Database)), &gorm.Config{
+		QueryFields:          true,
+		TranslateError:       true,
+		Logger:               logger,
+		DisableAutomaticPing: true,
 	})
 	if err != nil {
 		return nil, func() {}, err
@@ -92,14 +107,21 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 	conn.SetConnMaxLifetime(cfg.Database.MaxLifetime)
 
 	cleanup := func() {
-		err := conn.Close()
-		if err != nil {
+		if err := conn.Close(); err != nil {
 			log.Error().Err(err).Msg("[Gorm.Cleanup] Failed to close database connection")
+			return
 		}
 		log.Info().Msg("[Gorm.Cleanup] Database disconnected")
 	}
 
-	log.Info().Msg("[gorm.ProvideGorm] Database connected")
+	// A quick check so the log says whether the database is reachable right now.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := conn.PingContext(ctx); err != nil {
+		log.Warn().Err(err).Msg("[gorm.ProvideGorm] Database not reachable yet; starting anyway, will reconnect automatically")
+	} else {
+		log.Info().Msg("[gorm.ProvideGorm] Database connected")
+	}
 
 	return db, cleanup, nil
 }
