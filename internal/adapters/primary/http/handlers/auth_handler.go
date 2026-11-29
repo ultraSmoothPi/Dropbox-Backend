@@ -29,6 +29,7 @@ const (
 	accessTokenCookie = "dropbox_access_token"
 	accessTokenIssuer = "smart-dropbox-api"
 	accessTokenTTL    = 12 * time.Hour
+	sessionClaimsKey  = "session_claims"
 )
 
 type AuthHandler struct {
@@ -95,30 +96,12 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 }
 
 func (h *AuthHandler) Register(c *fiber.Ctx) error {
-	const maxAvatarBytes = 5 << 20
-	avatarFile, err := c.FormFile("avatar")
-	if err != nil || avatarFile.Size == 0 || avatarFile.Size > maxAvatarBytes {
-		return fiber.NewError(fiber.StatusBadRequest, "avatar image is required and must be 5 MB or smaller")
-	}
-	file, err := avatarFile.Open()
+	avatar, err := h.avatarUpload(c, true)
 	if err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid avatar image")
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
-	if err != nil || len(data) > maxAvatarBytes {
-		return fiber.NewError(fiber.StatusBadRequest, "avatar image is too large")
-	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width < 1 || config.Height < 1 || config.Width > 4096 || config.Height > 4096 {
-		return fiber.NewError(fiber.StatusBadRequest, "avatar must be a valid JPEG, PNG, or GIF image")
-	}
-	contentType := map[string]string{"jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif"}[format]
-	if contentType == "" {
-		return fiber.NewError(fiber.StatusBadRequest, "avatar must be a JPEG, PNG, or GIF image")
+		return err
 	}
 	request := dto.RegisterRequestDTO{Username: c.FormValue("username"), Email: c.FormValue("email"), Password: c.FormValue("password")}
-	user, err := h.service.Register(c.UserContext(), request.ToModel(&models.AvatarUpload{ContentType: &contentType, Data: &data}))
+	user, err := h.service.Register(c.UserContext(), request.ToModel(avatar))
 	if errors.Is(err, services.ErrInvalidRegistration) {
 		return fiber.NewError(fiber.StatusBadRequest, "username, valid email, password (8–72 characters), and avatar are required")
 	}
@@ -163,9 +146,76 @@ func (h *AuthHandler) Session(c *fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
 	}
-	user := &models.User{ID: &id, Email: &claims.Email, Username: &claims.Username, AvatarPath: &claims.AvatarPath}
-	response := h.userResponse(user)
-	return c.JSON(dto.GeneralResponse[dto.LoginResponseDTO]{Data: response})
+	user, err := h.service.GetByID(c.UserContext(), id)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+	}
+	return c.JSON(dto.GeneralResponse[dto.LoginResponseDTO]{Data: h.userResponse(user)})
+}
+
+func (h *AuthHandler) UpdateProfile(c *fiber.Ctx) error {
+	claims, ok := c.Locals(sessionClaimsKey).(*jwtClaims)
+	if !ok || claims == nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+	}
+	id, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+	}
+	avatar, err := h.avatarUpload(c, false)
+	if err != nil {
+		return err
+	}
+	var username *string
+	if value := strings.TrimSpace(c.FormValue("username")); value != "" {
+		username = &value
+	}
+	user, err := h.service.UpdateProfile(c.UserContext(), id, &models.ProfileUpdate{Username: username, Avatar: avatar})
+	if errors.Is(err, services.ErrInvalidProfile) {
+		return fiber.NewError(fiber.StatusBadRequest, "username must be between 1 and 64 characters")
+	}
+	if errors.Is(err, services.ErrUserNotFound) {
+		return fiber.NewError(fiber.StatusNotFound, "user not found")
+	}
+	if err != nil {
+		return err
+	}
+	return c.JSON(dto.GeneralResponse[dto.LoginResponseDTO]{Data: h.userResponse(user)})
+}
+
+func (h *AuthHandler) avatarUpload(c *fiber.Ctx, required bool) (*models.AvatarUpload, error) {
+	const maxAvatarBytes = 5 << 20
+	avatarFile, err := c.FormFile("avatar")
+	if err != nil || avatarFile.Size == 0 {
+		if required {
+			return nil, fiber.NewError(fiber.StatusBadRequest, "avatar image is required and must be 5 MB or smaller")
+		}
+		return nil, nil
+	}
+	if avatarFile.Size > maxAvatarBytes {
+		return nil, fiber.NewError(fiber.StatusBadRequest, "avatar image must be 5 MB or smaller")
+	}
+	file, err := avatarFile.Open()
+	if err != nil {
+		return nil, fiber.NewError(fiber.StatusBadRequest, "invalid avatar image")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
+	if err != nil || len(data) > maxAvatarBytes {
+		return nil, fiber.NewError(fiber.StatusBadRequest, "avatar image is too large")
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width < 1 || config.Height < 1 || config.Width > 4096 || config.Height > 4096 {
+		return nil, fiber.NewError(fiber.StatusBadRequest, "avatar must be a valid JPEG, PNG, or GIF image")
+	}
+	contentType := map[string]string{"jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif"}[format]
+	if contentType == "" {
+		return nil, fiber.NewError(fiber.StatusBadRequest, "avatar must be a JPEG, PNG, or GIF image")
+	}
+	return &models.AvatarUpload{ContentType: &contentType, Data: &data}, nil
 }
 
 func (h *AuthHandler) userResponse(user *models.User) dto.LoginResponseDTO {
@@ -203,9 +253,11 @@ func (h *AuthHandler) issueJWT(user *models.User, issued, expires time.Time) (st
 }
 
 func (h *AuthHandler) RequireSession(c *fiber.Ctx) error {
-	if _, err := h.validateJWT(tokenFromRequest(c)); err != nil {
+	claims, err := h.validateJWT(tokenFromRequest(c))
+	if err != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
 	}
+	c.Locals(sessionClaimsKey, claims)
 	return c.Next()
 }
 

@@ -36,6 +36,7 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Post("/api/v1/auth/register", r.AuthHandler.Register)
 	app.Post("/api/v1/auth/logout", r.AuthHandler.Logout)
 	app.Get("/api/v1/auth/session", r.AuthHandler.Session)
+	app.Patch("/api/v1/auth/profile", r.AuthHandler.RequireSession, r.AuthHandler.UpdateProfile)
 	app.Get("/api/v1/debug/messages", r.AuthHandler.RequireSession, handlerWrapper(r.DebugHandler.List))
 	app.Get("/api/v1/debug/messages/stream", r.AuthHandler.RequireSession, r.DebugHandler.Stream)
 	app.Post("/api/v1/debug/messages", r.AuthHandler.RequireSession, r.DebugHandler.Ingest)

@@ -22,6 +22,7 @@ The API listens on `http://localhost:8080`. SeaweedFS runs in Compose for avatar
 | `POST /api/v1/auth/login` | Authenticate and set the JWT session cookie |
 | `POST /api/v1/auth/logout` | Clear the session cookie |
 | `GET /api/v1/auth/session` | Return the authenticated user |
+| `PATCH /api/v1/auth/profile` | Update the authenticated user's username and/or avatar (multipart) |
 | `GET /api/v1/debug/messages?limit=&topic=&search=` | Query stored MQTT messages |
 | `GET /api/v1/debug/messages/stream` | Receive live messages over SSE |
 

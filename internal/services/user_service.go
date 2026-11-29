@@ -15,12 +15,16 @@ import (
 var (
 	ErrInvalidCredentials  = errors.New("invalid credentials")
 	ErrInvalidRegistration = errors.New("invalid registration")
+	ErrInvalidProfile      = errors.New("invalid profile update")
 	ErrUserExists          = errors.New("user already exists")
+	ErrUserNotFound        = errors.New("user not found")
 )
 
 type UserService interface {
 	Authenticate(context.Context, *models.LoginCredentials) (*models.User, error)
+	GetByID(context.Context, int64) (*models.User, error)
 	Register(context.Context, *models.RegistrationCredentials) (*models.User, error)
+	UpdateProfile(context.Context, int64, *models.ProfileUpdate) (*models.User, error)
 }
 type userService struct {
 	repo  repositories.UserRepository
@@ -41,6 +45,64 @@ func (s *userService) Authenticate(ctx context.Context, credentials *models.Logi
 	}
 	if user == nil || user.PasswordHash == nil || bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(*credentials.Password)) != nil {
 		return nil, ErrInvalidCredentials
+	}
+	return user, nil
+}
+func (s *userService) GetByID(ctx context.Context, id int64) (*models.User, error) {
+	if id <= 0 {
+		return nil, ErrUserNotFound
+	}
+	return s.repo.GetUserByID(ctx, id)
+}
+func (s *userService) UpdateProfile(ctx context.Context, id int64, input *models.ProfileUpdate) (*models.User, error) {
+	if id <= 0 || input == nil {
+		return nil, ErrInvalidProfile
+	}
+	user, err := s.repo.GetUserByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		return nil, ErrUserNotFound
+	}
+
+	var uploaded *models.StoredFile
+	if input.Avatar != nil {
+		uploaded, err = s.files.StoreAvatar(ctx, input.Avatar)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if input.Username != nil {
+		username := strings.TrimSpace(*input.Username)
+		if username == "" || len(username) > 64 {
+			if uploaded != nil {
+				_ = s.files.Delete(context.WithoutCancel(ctx), uploaded)
+			}
+			return nil, ErrInvalidProfile
+		}
+		user.Username = &username
+	}
+
+	now := time.Now().UTC()
+	user.UpdatedAt = &now
+	previousAvatar := user.AvatarPath
+	if uploaded != nil {
+		avatarPath := ""
+		if uploaded.Path != nil {
+			avatarPath = *uploaded.Path
+		}
+		user.AvatarPath = &avatarPath
+	}
+	if err := s.repo.UpdateUser(ctx, user); err != nil {
+		if uploaded != nil {
+			_ = s.files.Delete(context.WithoutCancel(ctx), uploaded)
+		}
+		return nil, err
+	}
+	if uploaded != nil && previousAvatar != nil && *previousAvatar != "" {
+		_ = s.files.Delete(context.WithoutCancel(ctx), &models.StoredFile{Path: previousAvatar})
 	}
 	return user, nil
 }
