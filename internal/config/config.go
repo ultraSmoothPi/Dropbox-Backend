@@ -23,6 +23,7 @@ type Config struct {
 	MQTT      MQTTConfig      `envconfig:"MQTT"`
 	Database  DatabaseConfig  `envconfig:"DB"`
 	SeaweedFS SeaweedFSConfig `envconfig:"SEAWEED_FS"`
+	Device    DeviceConfig    `envconfig:"DEVICE"`
 }
 
 type HTTPConfig struct {
@@ -36,6 +37,14 @@ type MQTTConfig struct {
 	Password  string `envconfig:"PASSWORD"`
 	Topics    string `envconfig:"TOPICS" default:"#"`
 	QoS       byte   `envconfig:"QOS" default:"0"`
+	MTLSURL   string `envconfig:"MTLS_URL" default:"mqtts://localhost:8884"`
+}
+
+type DeviceConfig struct {
+	CACertPath string        `envconfig:"CA_CERT_PATH"`
+	CAKeyPath  string        `envconfig:"CA_KEY_PATH"`
+	CertTTL    time.Duration `envconfig:"CERT_TTL" default:"2160h"`
+	ClaimTTL   time.Duration `envconfig:"CLAIM_TTL" default:"10m"`
 }
 
 type SeaweedFSConfig struct {

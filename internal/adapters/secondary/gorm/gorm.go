@@ -120,7 +120,7 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 	if err := conn.PingContext(ctx); err != nil {
 		log.Warn().Err(err).Msg("[gorm.ProvideGorm] Database not reachable yet; starting anyway, will reconnect automatically")
 	} else {
-		if err := db.AutoMigrate(&dao.User{}, &dao.MQTTMessage{}); err != nil {
+		if err := db.AutoMigrate(&dao.User{}, &dao.MQTTMessage{}, &dao.DropBox{}); err != nil {
 			_ = conn.Close()
 			return nil, func() {}, err
 		}
