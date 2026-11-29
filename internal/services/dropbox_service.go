@@ -1,0 +1,123 @@
+package services
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
+)
+
+var ErrInvalidDropBox = errors.New("invalid drop box")
+
+type CertificateIssuer interface {
+	IssueClientCertificate(context.Context, string, string, time.Duration) (*models.IssuedDeviceCertificate, error)
+}
+
+type DropBoxService struct {
+	repo              repositories.DropBoxRepository
+	issuer            CertificateIssuer
+	claimTTL, certTTL time.Duration
+	mtlsURL           string
+}
+
+func NewDropBoxService(repo repositories.DropBoxRepository, issuer CertificateIssuer, cfg *config.Config) *DropBoxService {
+	return &DropBoxService{repo: repo, issuer: issuer, claimTTL: cfg.Device.ClaimTTL, certTTL: cfg.Device.CertTTL, mtlsURL: cfg.MQTT.MTLSURL}
+}
+
+func (s *DropBoxService) Create(ctx context.Context, owner int64, input *models.CreateDropBoxInput) (*models.DropBox, error) {
+	if input == nil || input.Name == nil || strings.TrimSpace(*input.Name) == "" || len(strings.TrimSpace(*input.Name)) > 100 || owner < 1 {
+		return nil, ErrInvalidDropBox
+	}
+	now := time.Now().UTC()
+	name := strings.TrimSpace(*input.Name)
+	location := ""
+	if input.Location != nil {
+		location = strings.TrimSpace(*input.Location)
+		if len(location) > 200 {
+			return nil, ErrInvalidDropBox
+		}
+	}
+	id := uuid.NewString()
+	status := "not_onboarded"
+	box := &models.DropBox{ID: &id, UserID: &owner, Name: &name, Location: &location, Status: &status, CreatedAt: &now, UpdatedAt: &now}
+	if err := s.repo.Create(ctx, box); err != nil {
+		return nil, err
+	}
+	return box, nil
+}
+
+func (s *DropBoxService) List(ctx context.Context, owner int64) ([]*models.DropBox, error) {
+	return s.repo.ListByOwner(ctx, owner)
+}
+
+func (s *DropBoxService) StartOnboarding(ctx context.Context, owner int64, id string) (*models.DropBox, *models.OnboardingToken, error) {
+	box, err := s.repo.GetByOwner(ctx, owner, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if box.ClaimedAt != nil {
+		return nil, nil, repositories.ErrDropBoxAlreadyClaimed
+	}
+	bytes := make([]byte, 32)
+	if _, err = rand.Read(bytes); err != nil {
+		return nil, nil, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(bytes)
+	sum := sha256.Sum256([]byte(token))
+	hash := hex.EncodeToString(sum[:])
+	expires := time.Now().UTC().Add(s.claimTTL)
+	if err = s.repo.SetClaimToken(ctx, owner, id, hash, expires); err != nil {
+		return nil, nil, err
+	}
+	status := "not_onboarded"
+	box.Status = &status
+	return box, &models.OnboardingToken{Token: &token, ExpiresAt: &expires}, nil
+}
+
+func (s *DropBoxService) Claim(ctx context.Context, input *models.ClaimDeviceInput) (*models.ClaimedDevice, error) {
+	if input == nil || input.Token == nil || input.CSR == nil || *input.Token == "" || *input.CSR == "" {
+		return nil, ErrInvalidDropBox
+	}
+	sum := sha256.Sum256([]byte(*input.Token))
+	hash := hex.EncodeToString(sum[:])
+	now := time.Now().UTC()
+	box, err := s.repo.GetPendingClaim(ctx, hash, now)
+	if err != nil {
+		return nil, err
+	}
+	if box.ID == nil {
+		return nil, fmt.Errorf("pending box has no identifier")
+	}
+	cert, err := s.issuer.IssueClientCertificate(ctx, *input.CSR, *box.ID, s.certTTL)
+	if err != nil {
+		return nil, err
+	}
+	box, err = s.repo.ConsumeClaim(ctx, hash, now, *cert.Serial, *cert.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	prefix := "dropbox/" + *box.ID
+	return &models.ClaimedDevice{DropBox: box, Certificate: cert, BrokerURL: &s.mtlsURL, TopicPrefix: &prefix}, nil
+}
+
+func (s *DropBoxService) ReceiveMessage(ctx context.Context, topic string, payload []byte, qos byte) error {
+	parts := strings.Split(topic, "/")
+	if len(parts) != 3 || parts[0] != "dropbox" || parts[2] != "status" {
+		return nil
+	}
+	status := strings.TrimSpace(string(payload))
+	if status != "online" && status != "offline" {
+		return nil
+	}
+	return s.repo.UpdateDeviceStatus(ctx, parts[1], status, time.Now().UTC())
+}

@@ -203,9 +203,15 @@ func (h *AuthHandler) issueJWT(user *models.User, issued, expires time.Time) (st
 }
 
 func (h *AuthHandler) RequireSession(c *fiber.Ctx) error {
-	if _, err := h.validateJWT(tokenFromRequest(c)); err != nil {
+	claims, err := h.validateJWT(tokenFromRequest(c))
+	if err != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
 	}
+	id, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+	}
+	c.Locals("authenticatedUserID", id)
 	return c.Next()
 }
 
