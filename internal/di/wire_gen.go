@@ -10,6 +10,7 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/mqtt"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/certificate_authority"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
@@ -45,17 +46,27 @@ func InitializeApp() (*Application, func(), error) {
 	debugRepository := repositories.NewDebugRepository(db)
 	debugService := services.NewDebugService(debugRepository)
 	debugHandler := handlers.NewDebugHandler(debugService)
+	dropBoxRepository := repositories.NewDropBoxRepository(db)
+	certificateAuthority, err := certificate_authority.NewCertificateAuthority(configConfig)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig)
+	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
 	router := &http.Router{
 		GeneralHandler: generalHandler,
 		AuthHandler:    authHandler,
 		DebugHandler:   debugHandler,
+		DropBoxHandler: dropBoxHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	mqttHandler, err := mqtt.NewPrimaryMQTTHandler(configConfig, debugService)
+	mqttService := services.NewMQTTService(debugService, dropBoxService)
+	mqttHandler, err := mqtt.NewPrimaryMQTTHandler(configConfig, mqttService)
 	if err != nil {
 		cleanup2()
 		cleanup()

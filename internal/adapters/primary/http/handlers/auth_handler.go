@@ -257,7 +257,11 @@ func (h *AuthHandler) RequireSession(c *fiber.Ctx) error {
 	if err != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
 	}
-	c.Locals(sessionClaimsKey, claims)
+	id, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+	}
+	c.Locals("authenticatedUserID", id)
 	return c.Next()
 }
 
