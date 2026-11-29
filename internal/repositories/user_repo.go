@@ -13,6 +13,7 @@ var ErrDuplicateUser = errors.New("duplicate user")
 
 type UserRepository interface {
 	GetUser(ctx context.Context, email string) (*models.User, error)
+	GetUserByID(ctx context.Context, id int64) (*models.User, error)
 	CreateUser(ctx context.Context, user *models.User) error
 	UpdateUser(ctx context.Context, user *models.User) error
 }
@@ -23,6 +24,16 @@ func NewUserRepository(db *gorm.DB) UserRepository { return &userRepo{db: db} }
 func (r *userRepo) GetUser(ctx context.Context, email string) (*models.User, error) {
 	var row dao.User
 	if err := r.db.WithContext(ctx).Where("email = ?", email).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return row.ToModel(), nil
+}
+func (r *userRepo) GetUserByID(ctx context.Context, id int64) (*models.User, error) {
+	var row dao.User
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, nil
 		}

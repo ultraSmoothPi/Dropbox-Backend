@@ -29,6 +29,11 @@ type AvatarUpload struct {
 	Data        *[]byte
 }
 
+type ProfileUpdate struct {
+	Username *string
+	Avatar   *AvatarUpload
+}
+
 type StoredFile struct {
 	Path *string
 }

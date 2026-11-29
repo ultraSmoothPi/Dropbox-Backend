@@ -54,11 +54,15 @@ func InitializeApp() (*Application, func(), error) {
 	}
 	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
+	parcelRepository := repositories.NewParcelRepository(db)
+	parcelService := services.NewParcelService(parcelRepository)
+	parcelHandler := handlers.NewParcelHandler(parcelService)
 	router := &http.Router{
 		GeneralHandler: generalHandler,
 		AuthHandler:    authHandler,
 		DebugHandler:   debugHandler,
 		DropBoxHandler: dropBoxHandler,
+		ParcelHandler:  parcelHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {

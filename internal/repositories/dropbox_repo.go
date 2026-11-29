@@ -21,9 +21,10 @@ type DropBoxRepository interface {
 	Create(context.Context, *models.DropBox) error
 	ListByOwner(context.Context, int64) ([]*models.DropBox, error)
 	GetByOwner(context.Context, int64, string) (*models.DropBox, error)
+	GetByDeviceTokenHash(context.Context, string) (*models.DropBox, error)
 	SetClaimToken(context.Context, int64, string, string, time.Time) error
 	GetPendingClaim(context.Context, string, time.Time) (*models.DropBox, error)
-	ConsumeClaim(context.Context, string, time.Time, string, time.Time) (*models.DropBox, error)
+	ConsumeClaim(context.Context, string, time.Time, string, time.Time, string) (*models.DropBox, error)
 	UpdateDeviceStatus(context.Context, string, string, time.Time) error
 }
 
@@ -60,6 +61,16 @@ func (r *dropboxRepo) GetByOwner(ctx context.Context, userID int64, id string) (
 	}
 	return row.ToModel(), nil
 }
+func (r *dropboxRepo) GetByDeviceTokenHash(ctx context.Context, tokenHash string) (*models.DropBox, error) {
+	var row dao.DropBox
+	if err := r.db.WithContext(ctx).Where("device_api_token_hash = ?", tokenHash).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return row.ToModel(), nil
+}
 func (r *dropboxRepo) SetClaimToken(ctx context.Context, userID int64, id, tokenHash string, expires time.Time) error {
 	now := time.Now().UTC()
 	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).Where("user_id = ? AND id = ? AND claimed_at IS NULL", userID, id).Updates(map[string]any{"claim_token_hash": tokenHash, "claim_expires_at": expires, "status": "not_onboarded", "updated_at": now})
@@ -86,7 +97,7 @@ func (r *dropboxRepo) GetPendingClaim(ctx context.Context, tokenHash string, now
 	}
 	return row.ToModel(), nil
 }
-func (r *dropboxRepo) ConsumeClaim(ctx context.Context, tokenHash string, now time.Time, serial string, certExpiry time.Time) (*models.DropBox, error) {
+func (r *dropboxRepo) ConsumeClaim(ctx context.Context, tokenHash string, now time.Time, serial string, certExpiry time.Time, deviceTokenHash string) (*models.DropBox, error) {
 	var result *models.DropBox
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row dao.DropBox
@@ -97,7 +108,7 @@ func (r *dropboxRepo) ConsumeClaim(ctx context.Context, tokenHash string, now ti
 			return err
 		}
 		status := "offline"
-		updates := map[string]any{"claim_token_hash": nil, "claim_expires_at": nil, "claimed_at": now, "certificate_serial": serial, "certificate_expires_at": certExpiry, "status": status, "updated_at": now}
+		updates := map[string]any{"claim_token_hash": nil, "claim_expires_at": nil, "claimed_at": now, "certificate_serial": serial, "certificate_expires_at": certExpiry, "device_api_token_hash": deviceTokenHash, "status": status, "updated_at": now}
 		if err := tx.Model(&row).Updates(updates).Error; err != nil {
 			return err
 		}
@@ -106,6 +117,7 @@ func (r *dropboxRepo) ConsumeClaim(ctx context.Context, tokenHash string, now ti
 		row.ClaimedAt = &now
 		row.CertificateSerial = &serial
 		row.CertificateExpiresAt = &certExpiry
+		row.DeviceAPITokenHash = &deviceTokenHash
 		row.Status = &status
 		row.UpdatedAt = &now
 		result = row.ToModel()

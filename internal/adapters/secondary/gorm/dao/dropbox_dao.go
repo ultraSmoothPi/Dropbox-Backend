@@ -20,6 +20,7 @@ type DropBox struct {
 	LastSeenAt           *time.Time `gorm:"column:last_seen_at;type:timestamptz"`
 	CertificateSerial    *string    `gorm:"column:certificate_serial;type:varchar(64)"`
 	CertificateExpiresAt *time.Time `gorm:"column:certificate_expires_at;type:timestamptz"`
+	DeviceAPITokenHash   *string    `gorm:"column:device_api_token_hash;type:char(64);uniqueIndex"`
 }
 
 func (DropBox) TableName() string { return "drop_boxes" }
@@ -30,6 +31,7 @@ func (d DropBox) ToModel() *models.DropBox {
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, ClaimTokenHash: d.ClaimTokenHash,
 		ClaimExpiresAt: d.ClaimExpiresAt, ClaimedAt: d.ClaimedAt, LastSeenAt: d.LastSeenAt,
 		CertificateSerial: d.CertificateSerial, CertificateExpiresAt: d.CertificateExpiresAt,
+		DeviceAPITokenHash: d.DeviceAPITokenHash,
 	}
 }
 
@@ -47,4 +49,5 @@ func (d *DropBox) FromModel(m *models.DropBox) {
 	d.LastSeenAt = m.LastSeenAt
 	d.CertificateSerial = m.CertificateSerial
 	d.CertificateExpiresAt = m.CertificateExpiresAt
+	d.DeviceAPITokenHash = m.DeviceAPITokenHash
 }

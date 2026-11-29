@@ -16,6 +16,7 @@ type DropBox struct {
 	LastSeenAt           *time.Time
 	CertificateSerial    *string
 	CertificateExpiresAt *time.Time
+	DeviceAPITokenHash   *string
 }
 
 type CreateDropBoxInput struct {
@@ -41,8 +42,9 @@ type IssuedDeviceCertificate struct {
 }
 
 type ClaimedDevice struct {
-	DropBox      *DropBox
-	Certificate  *IssuedDeviceCertificate
-	BrokerURL    *string
-	TopicPrefix  *string
+	DropBox        *DropBox
+	Certificate    *IssuedDeviceCertificate
+	BrokerURL      *string
+	TopicPrefix    *string
+	DeviceAPIToken *string
 }

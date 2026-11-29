@@ -47,7 +47,7 @@ func NewFiber(
 	}
 
 	app := fiber.New(fiberConfig)
-	app.Use(cors.New(cors.Config{AllowOrigins: cfg.WebOrigin, AllowMethods: "GET,POST,OPTIONS", AllowHeaders: "Content-Type,Authorization", AllowCredentials: true}))
+	app.Use(cors.New(cors.Config{AllowOrigins: cfg.WebOrigin, AllowMethods: "GET,POST,PATCH,DELETE,OPTIONS", AllowHeaders: "Content-Type,Authorization,X-Device-Token", AllowCredentials: true}))
 
 	router.Register(app)
 
