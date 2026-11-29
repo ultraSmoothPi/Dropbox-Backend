@@ -17,7 +17,10 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 )
 
-var ErrInvalidDropBox = errors.New("invalid drop box")
+var (
+	ErrInvalidDropBox     = errors.New("invalid drop box")
+	ErrInvalidDeviceToken = errors.New("invalid device token")
+)
 
 type CertificateIssuer interface {
 	IssueClientCertificate(context.Context, string, string, time.Duration) (*models.IssuedDeviceCertificate, error)
@@ -102,12 +105,38 @@ func (s *DropBoxService) Claim(ctx context.Context, input *models.ClaimDeviceInp
 	if err != nil {
 		return nil, err
 	}
-	box, err = s.repo.ConsumeClaim(ctx, hash, now, *cert.Serial, *cert.ExpiresAt)
+	tokenBytes := make([]byte, 32)
+	if _, err = rand.Read(tokenBytes); err != nil {
+		return nil, err
+	}
+	deviceToken := base64.RawURLEncoding.EncodeToString(tokenBytes)
+	sum = sha256.Sum256([]byte(deviceToken))
+	deviceTokenHash := hex.EncodeToString(sum[:])
+	box, err = s.repo.ConsumeClaim(ctx, hash, now, *cert.Serial, *cert.ExpiresAt, deviceTokenHash)
 	if err != nil {
 		return nil, err
 	}
 	prefix := "dropbox/" + *box.ID
-	return &models.ClaimedDevice{DropBox: box, Certificate: cert, BrokerURL: &s.mtlsURL, TopicPrefix: &prefix}, nil
+	return &models.ClaimedDevice{DropBox: box, Certificate: cert, BrokerURL: &s.mtlsURL, TopicPrefix: &prefix, DeviceAPIToken: &deviceToken}, nil
+}
+
+func (s *DropBoxService) AuthenticateDevice(ctx context.Context, token string) (*models.DropBox, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, ErrInvalidDeviceToken
+	}
+	sum := sha256.Sum256([]byte(token))
+	box, err := s.repo.GetByDeviceTokenHash(ctx, hex.EncodeToString(sum[:]))
+	if err != nil {
+		return nil, err
+	}
+	if box == nil || box.ClaimedAt == nil {
+		return nil, ErrInvalidDeviceToken
+	}
+	if box.CertificateExpiresAt != nil && box.CertificateExpiresAt.Before(time.Now()) {
+		return nil, ErrInvalidDeviceToken
+	}
+	return box, nil
 }
 
 func (s *DropBoxService) ReceiveMessage(ctx context.Context, topic string, payload []byte, qos byte) error {

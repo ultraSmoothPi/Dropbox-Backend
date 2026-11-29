@@ -56,6 +56,7 @@ type ClaimedDeviceResponseDTO struct {
 	BrokerURL            *string    `json:"brokerUrl"`
 	ClientID             *string    `json:"clientId"`
 	TopicPrefix          *string    `json:"topicPrefix"`
+	DeviceAPIToken       *string    `json:"deviceApiToken"`
 }
 
 func (d *ClaimedDeviceResponseDTO) FromModel(m *models.ClaimedDevice) {
@@ -66,4 +67,5 @@ func (d *ClaimedDeviceResponseDTO) FromModel(m *models.ClaimedDevice) {
 	d.BrokerURL = m.BrokerURL
 	d.ClientID = m.DropBox.ID
 	d.TopicPrefix = m.TopicPrefix
+	d.DeviceAPIToken = m.DeviceAPIToken
 }

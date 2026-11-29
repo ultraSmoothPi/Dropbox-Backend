@@ -11,6 +11,7 @@ type Router struct {
 	AuthHandler    *handlers.AuthHandler
 	DebugHandler   *handlers.DebugHandler
 	DropBoxHandler *handlers.DropBoxHandler
+	ParcelHandler  *handlers.ParcelHandler
 }
 
 // handlerWrapper adapts a handler that returns (result, error) into a Fiber
@@ -45,4 +46,10 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Post("/api/v1/dropboxes", r.AuthHandler.RequireSession, r.DropBoxHandler.Create)
 	app.Post("/api/v1/dropboxes/:id/onboard", r.AuthHandler.RequireSession, r.DropBoxHandler.Onboard)
 	app.Post("/api/v1/devices/claim", r.DropBoxHandler.Claim)
+	app.Get("/api/v1/parcels", r.AuthHandler.RequireSession, r.ParcelHandler.List)
+	app.Post("/api/v1/parcels", r.AuthHandler.RequireSession, r.ParcelHandler.Create)
+	app.Patch("/api/v1/parcels/:id", r.AuthHandler.RequireSession, r.ParcelHandler.Update)
+	app.Delete("/api/v1/parcels/:id", r.AuthHandler.RequireSession, r.ParcelHandler.Delete)
+	app.Post("/api/v1/gateway/parcels/check", r.DropBoxHandler.RequireGateway, r.ParcelHandler.Check)
+	app.Post("/api/v1/gateway/parcels/status", r.DropBoxHandler.RequireGateway, r.ParcelHandler.Status)
 }

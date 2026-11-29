@@ -2,11 +2,15 @@ package handlers
 
 import (
 	"errors"
+	"strings"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/dto"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/services"
 )
+
+const gatewayDropBoxKey = "gatewayDropBox"
 
 type DropBoxHandler struct{ service *services.DropBoxService }
 
@@ -21,6 +25,25 @@ func ownerID(c *fiber.Ctx) (int64, error) {
 	}
 	return id, nil
 }
+func (h *DropBoxHandler) RequireGateway(c *fiber.Ctx) error {
+	token := ""
+	if parts := strings.Fields(c.Get(fiber.HeaderAuthorization)); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+		token = parts[1]
+	}
+	if token == "" {
+		token = c.Get("X-Device-Token")
+	}
+	box, err := h.service.AuthenticateDevice(c.UserContext(), token)
+	if errors.Is(err, services.ErrInvalidDeviceToken) {
+		return fiber.NewError(fiber.StatusUnauthorized, "invalid device token")
+	}
+	if err != nil {
+		return err
+	}
+	c.Locals(gatewayDropBoxKey, box)
+	return c.Next()
+}
+
 func (h *DropBoxHandler) Create(c *fiber.Ctx) error {
 	owner, err := ownerID(c)
 	if err != nil {

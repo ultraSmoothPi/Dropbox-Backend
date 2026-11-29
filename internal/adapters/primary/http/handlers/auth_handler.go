@@ -29,7 +29,6 @@ const (
 	accessTokenCookie = "dropbox_access_token"
 	accessTokenIssuer = "smart-dropbox-api"
 	accessTokenTTL    = 12 * time.Hour
-	sessionClaimsKey  = "session_claims"
 )
 
 type AuthHandler struct {
@@ -157,13 +156,9 @@ func (h *AuthHandler) Session(c *fiber.Ctx) error {
 }
 
 func (h *AuthHandler) UpdateProfile(c *fiber.Ctx) error {
-	claims, ok := c.Locals(sessionClaimsKey).(*jwtClaims)
-	if !ok || claims == nil {
-		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
-	}
-	id, err := strconv.ParseInt(claims.Subject, 10, 64)
+	id, err := ownerID(c)
 	if err != nil {
-		return fiber.NewError(fiber.StatusUnauthorized, "authentication required")
+		return err
 	}
 	avatar, err := h.avatarUpload(c, false)
 	if err != nil {
