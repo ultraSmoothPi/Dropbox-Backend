@@ -6,7 +6,7 @@
 #   docker compose down -v   stop AND delete all local data
 services:
   timescaledb:
-    image: timescale/timescaledb:2.17.2-pg17
+    image: timescale/timescaledb:2.31.2-pg18
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: local-dev-only
@@ -14,12 +14,22 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - timescaledb-data:/var/lib/postgresql/data
+      - timescaledb-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d smart_dropbox"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    restart: unless-stopped
+    command: server -dir=/data -s3
+    ports:
+      - "8888:8888"
+    volumes:
+      - seaweedfs-data:/data
+
 volumes:
   timescaledb-data:
+  seaweedfs-data:

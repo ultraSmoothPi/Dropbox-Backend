@@ -3,10 +3,10 @@ package di
 import (
 	"github.com/google/wire"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
-	adapterhttp "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
-	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/metric"
+	primarymqtt "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/mqtt"
 	adaptergorm "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/logger"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
@@ -16,11 +16,12 @@ import (
 var MainBindingSet = wire.NewSet(
 	ConfigSet,
 	LoggerSet,
-	MetricSet,
 	AdapterSet,
 	HandlerSet,
 	ServiceSet,
 	RepositorySet,
+	wire.Bind(new(repositories.AvatarStorage), new(*seaweed_fs.Client)),
+	wire.Bind(new(primarymqtt.MessageService), new(*services.DebugService)),
 	wire.Struct(new(Application), "*"),
 )
 
@@ -32,25 +33,29 @@ var LoggerSet = wire.NewSet(
 	logger.NewLogger,
 )
 
-var MetricSet = wire.NewSet(
-	metric.NewRegistry,
-)
-
 var AdapterSet = wire.NewSet(
-	adapterhttp.NewFiber,
-	metric.NewMetricServer,
+	http.NewFiber,
+	seaweed_fs.NewFromConfig,
+	primarymqtt.NewPrimaryMQTTHandler,
 	adaptergorm.ProvideGorm,
 )
 
 var HandlerSet = wire.NewSet(
 	wire.Struct(new(http.Router), "*"),
 	handlers.NewGeneralHandler,
+	handlers.NewAuthHandler,
+	handlers.NewDebugHandler,
 )
 
 var ServiceSet = wire.NewSet(
 	services.NewGeneralService,
+	services.NewUserService,
+	services.NewDebugService,
 )
 
 var RepositorySet = wire.NewSet(
 	repositories.NewGeneralRepository,
+	repositories.NewUserRepository,
+	repositories.NewFileRepository,
+	repositories.NewDebugRepository,
 )

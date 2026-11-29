@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm/dao"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -95,7 +96,6 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 	if err != nil {
 		return nil, func() {}, err
 	}
-
 	conn, err := db.DB()
 	if err != nil {
 		return nil, func() {}, err
@@ -120,6 +120,10 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 	if err := conn.PingContext(ctx); err != nil {
 		log.Warn().Err(err).Msg("[gorm.ProvideGorm] Database not reachable yet; starting anyway, will reconnect automatically")
 	} else {
+		if err := db.AutoMigrate(&dao.User{}, &dao.MQTTMessage{}); err != nil {
+			_ = conn.Close()
+			return nil, func() {}, err
+		}
 		log.Info().Msg("[gorm.ProvideGorm] Database connected")
 	}
 

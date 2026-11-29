@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/rs/zerolog/log"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/dto"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
@@ -40,11 +41,13 @@ func NewFiber(
 ) (*Fiber, func(), error) {
 	fiberConfig := fiber.Config{
 		AppName:               cfg.AppName,
+		BodyLimit:             6 << 20,
 		DisableStartupMessage: true,
 		ErrorHandler:          errorHandler,
 	}
 
 	app := fiber.New(fiberConfig)
+	app.Use(cors.New(cors.Config{AllowOrigins: cfg.WebOrigin, AllowMethods: "GET,POST,OPTIONS", AllowHeaders: "Content-Type,Authorization", AllowCredentials: true}))
 
 	router.Register(app)
 

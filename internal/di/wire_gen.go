@@ -9,8 +9,9 @@ package di
 import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
-	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/metric"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/mqtt"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/logger"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
@@ -32,29 +33,41 @@ func InitializeApp() (*Application, func(), error) {
 	generalRepository := repositories.NewGeneralRepository(db)
 	generalService := services.NewGeneralService(generalRepository)
 	generalHandler := handlers.NewGeneralHandler(generalService)
+	userRepository := repositories.NewUserRepository(db)
+	client, err := seaweed_fs.NewFromConfig(configConfig)
+	if err != nil {
+		cleanup()
+		return nil, nil, err
+	}
+	fileRepository := repositories.NewFileRepository(client)
+	userService := services.NewUserService(userRepository, fileRepository)
+	authHandler := handlers.NewAuthHandler(userService, configConfig)
+	debugRepository := repositories.NewDebugRepository(db)
+	debugService := services.NewDebugService(debugRepository)
+	debugHandler := handlers.NewDebugHandler(debugService)
 	router := &http.Router{
 		GeneralHandler: generalHandler,
+		AuthHandler:    authHandler,
+		DebugHandler:   debugHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	registry := metric.NewRegistry()
-	metricServer, cleanup3, err := metric.NewMetricServer(configConfig, registry)
+	mqttHandler, err := mqtt.NewPrimaryMQTTHandler(configConfig, debugService)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
 	application := &Application{
-		Config:     configConfig,
-		Logger:     loggerLogger,
-		HTTPServer: fiber,
-		Metric:     metricServer,
+		Config:      configConfig,
+		Logger:      loggerLogger,
+		HTTPServer:  fiber,
+		MQTTHandler: mqttHandler,
 	}
 	return application, func() {
-		cleanup3()
 		cleanup2()
 		cleanup()
 	}, nil

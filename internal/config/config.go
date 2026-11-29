@@ -13,21 +13,35 @@ import (
 )
 
 type Config struct {
-	Env     string `envconfig:"ENV" default:"local"`
-	AppName string `envconfig:"APP_NAME" default:"smart-dropbox-backend"`
-	Debug   bool   `envconfig:"DEBUG" default:"false"`
+	Env       string `envconfig:"ENV" default:"local"`
+	AppName   string `envconfig:"APP_NAME" default:"smart-dropbox-backend"`
+	Debug     bool   `envconfig:"DEBUG" default:"false"`
+	JWTSecret string `envconfig:"JWT_SECRET"`
+	WebOrigin string `envconfig:"WEB_ORIGIN" default:"http://localhost:3000"`
 
-	HTTP     HTTPConfig     `envconfig:"HTTP"`
-	Metric   MetricConfig   `envconfig:"METRIC"`
-	Database DatabaseConfig `envconfig:"DB"`
+	HTTP      HTTPConfig      `envconfig:"HTTP"`
+	MQTT      MQTTConfig      `envconfig:"MQTT"`
+	Database  DatabaseConfig  `envconfig:"DB"`
+	SeaweedFS SeaweedFSConfig `envconfig:"SEAWEED_FS"`
 }
 
 type HTTPConfig struct {
 	Port string `envconfig:"PORT" default:"8080"`
 }
 
-type MetricConfig struct {
-	Port string `envconfig:"PORT" default:"2112"`
+type MQTTConfig struct {
+	BrokerURL string `envconfig:"BROKER_URL"`
+	ClientID  string `envconfig:"CLIENT_ID" default:"smart-dropbox-backend"`
+	Username  string `envconfig:"USERNAME"`
+	Password  string `envconfig:"PASSWORD"`
+	Topics    string `envconfig:"TOPICS" default:"#"`
+	QoS       byte   `envconfig:"QOS" default:"0"`
+}
+
+type SeaweedFSConfig struct {
+	FilerURL  string `envconfig:"FILER_URL" default:"http://localhost:8888"`
+	PublicURL string `envconfig:"PUBLIC_URL" default:"http://localhost:8888"`
+	RootPath  string `envconfig:"ROOT_PATH" default:"/smart-dropbox"`
 }
 
 type DatabaseConfig struct {
@@ -76,7 +90,12 @@ func NewConfig() (*Config, error) {
 		// Log a copy with secrets hidden; logs end up in chats and screenshots.
 		masked := cfg
 		masked.Database.Password = "***"
+		masked.JWTSecret = "***"
+		masked.MQTT.Password = "***"
 		log.Debug().Interface("config", masked).Msg("[Config.ProvideConfig] Config loaded")
+	}
+	if cfg.Env == "prod" && len(cfg.JWTSecret) < 32 {
+		return nil, fmt.Errorf("JWT_SECRET must be at least 32 characters in prod")
 	}
 
 	return &cfg, nil

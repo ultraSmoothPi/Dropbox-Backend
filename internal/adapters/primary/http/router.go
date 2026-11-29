@@ -8,6 +8,8 @@ import (
 
 type Router struct {
 	GeneralHandler *handlers.GeneralHandler
+	AuthHandler    *handlers.AuthHandler
+	DebugHandler   *handlers.DebugHandler
 }
 
 // handlerWrapper adapts a handler that returns (result, error) into a Fiber
@@ -30,4 +32,11 @@ func (r *Router) Register(app *fiber.App) {
 func (r *Router) registerV1(app *fiber.App) {
 	app.Get("/livez", handlerWrapper(r.GeneralHandler.Liveness))
 	app.Get("/readyz", handlerWrapper(r.GeneralHandler.Readiness))
+	app.Post("/api/v1/auth/login", r.AuthHandler.Login)
+	app.Post("/api/v1/auth/register", r.AuthHandler.Register)
+	app.Post("/api/v1/auth/logout", r.AuthHandler.Logout)
+	app.Get("/api/v1/auth/session", r.AuthHandler.Session)
+	app.Get("/api/v1/debug/messages", r.AuthHandler.RequireSession, handlerWrapper(r.DebugHandler.List))
+	app.Get("/api/v1/debug/messages/stream", r.AuthHandler.RequireSession, r.DebugHandler.Stream)
+	app.Post("/api/v1/debug/messages", r.AuthHandler.RequireSession, r.DebugHandler.Ingest)
 }

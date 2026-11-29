@@ -17,17 +17,18 @@ func main() {
 		log.Fatal().Err(err).Msg("[main.main] Failed to initialize app")
 	}
 	defer cleanup()
+	if app.MQTTHandler != nil {
+		defer func() {
+			if err := app.MQTTHandler.Cleanup(); err != nil {
+				log.Error().Err(err).Msg("Failed to clean up MQTT adapter")
+			}
+		}()
+	}
 
-	// Each server runs in its own goroutine (background task). If either one
-	// fails, it sends the error on serverErr and main shuts everything down.
-	serverErr := make(chan error, 2)
+	// Run the HTTP API in the background so signals can shut it down cleanly.
+	serverErr := make(chan error, 1)
 	go func() {
 		if err := app.HTTPServer.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErr <- err
-		}
-	}()
-	go func() {
-		if err := app.Metric.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}
 	}()
