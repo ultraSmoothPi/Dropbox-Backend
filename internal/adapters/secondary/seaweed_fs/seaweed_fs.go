@@ -76,6 +76,34 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+func (c *Client) Get(ctx context.Context, key string) ([]byte, error) {
+	endpoint, err := url.JoinPath(c.filerURL.String(), c.rootPath, key)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("read file from SeaweedFS: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+		return nil, fmt.Errorf("SeaweedFS read failed with status %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, (8<<20)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 8<<20 {
+		return nil, fmt.Errorf("SeaweedFS image exceeds size limit")
+	}
+	return data, nil
+}
+
 func (c *Client) PublicURL(key string) string {
 	result, _ := url.JoinPath(c.publicURL.String(), c.rootPath, key)
 	return result

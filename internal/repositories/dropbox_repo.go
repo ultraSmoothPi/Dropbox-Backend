@@ -28,6 +28,7 @@ type DropBoxRepository interface {
 	UpdateDeviceStatus(context.Context, string, string, time.Time) error
 	UpdateByOwner(context.Context, int64, string, string, string, time.Time) (*models.DropBox, error)
 	DeleteByOwner(context.Context, int64, string) error
+	GetClaimedByID(context.Context, string) (*models.DropBox, error)
 }
 
 type dropboxRepo struct{ db *gorm.DB }
@@ -88,6 +89,17 @@ func (r *dropboxRepo) SetClaimToken(ctx context.Context, userID int64, id, token
 func (r *dropboxRepo) UpdateDeviceStatus(ctx context.Context, id, status string, at time.Time) error {
 	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).Where("id = ? AND claimed_at IS NOT NULL", id).Updates(map[string]any{"status": status, "last_seen_at": at, "updated_at": at})
 	return result.Error
+}
+
+func (r *dropboxRepo) GetClaimedByID(ctx context.Context, id string) (*models.DropBox, error) {
+	var row dao.DropBox
+	if err := r.db.WithContext(ctx).Where("id = ? AND claimed_at IS NOT NULL", id).First(&row).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrDropBoxNotFound
+		}
+		return nil, err
+	}
+	return row.ToModel(), nil
 }
 func (r *dropboxRepo) GetPendingClaim(ctx context.Context, tokenHash string, now time.Time) (*models.DropBox, error) {
 	var row dao.DropBox

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -17,6 +18,11 @@ func main() {
 		log.Fatal().Err(err).Msg("[main.main] Failed to initialize app")
 	}
 	defer cleanup()
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	defer stopWorker()
+	if app.IntrusionWorker != nil {
+		go app.IntrusionWorker.Run(workerCtx)
+	}
 	if app.MQTTHandler != nil {
 		defer func() {
 			if err := app.MQTTHandler.Cleanup(); err != nil {

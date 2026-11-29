@@ -11,6 +11,7 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/mqtt"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/certificate_authority"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gemini"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
@@ -57,12 +58,17 @@ func InitializeApp() (*Application, func(), error) {
 	parcelRepository := repositories.NewParcelRepository(db)
 	parcelService := services.NewParcelService(parcelRepository, dropBoxRepository)
 	parcelHandler := handlers.NewParcelHandler(parcelService)
+	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
+	geminiClient := gemini.NewClient(configConfig)
+	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, fileRepository, geminiClient, configConfig)
+	intrusionHandler := handlers.NewIntrusionHandler(intrusionService)
 	router := &http.Router{
-		GeneralHandler: generalHandler,
-		AuthHandler:    authHandler,
-		DebugHandler:   debugHandler,
-		DropBoxHandler: dropBoxHandler,
-		ParcelHandler:  parcelHandler,
+		GeneralHandler:   generalHandler,
+		AuthHandler:      authHandler,
+		DebugHandler:     debugHandler,
+		DropBoxHandler:   dropBoxHandler,
+		ParcelHandler:    parcelHandler,
+		IntrusionHandler: intrusionHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
@@ -77,10 +83,11 @@ func InitializeApp() (*Application, func(), error) {
 		return nil, nil, err
 	}
 	application := &Application{
-		Config:      configConfig,
-		Logger:      loggerLogger,
-		HTTPServer:  fiber,
-		MQTTHandler: mqttHandler,
+		Config:          configConfig,
+		Logger:          loggerLogger,
+		HTTPServer:      fiber,
+		MQTTHandler:     mqttHandler,
+		IntrusionWorker: intrusionService,
 	}
 	return application, func() {
 		cleanup2()

@@ -19,11 +19,13 @@ type Config struct {
 	JWTSecret string `envconfig:"JWT_SECRET"`
 	WebOrigin string `envconfig:"WEB_ORIGIN" default:"http://localhost:3000"`
 
-	HTTP      HTTPConfig      `envconfig:"HTTP"`
-	MQTT      MQTTConfig      `envconfig:"MQTT"`
-	Database  DatabaseConfig  `envconfig:"DB"`
-	SeaweedFS SeaweedFSConfig `envconfig:"SEAWEED_FS"`
-	Device    DeviceConfig    `envconfig:"DEVICE"`
+	HTTP         HTTPConfig      `envconfig:"HTTP"`
+	MQTT         MQTTConfig      `envconfig:"MQTT"`
+	Database     DatabaseConfig  `envconfig:"DB"`
+	SeaweedFS    SeaweedFSConfig `envconfig:"SEAWEED_FS"`
+	Device       DeviceConfig    `envconfig:"DEVICE"`
+	GeminiAPIKey string          `envconfig:"GEMINI_API_KEY"`
+	GeminiModel  string          `envconfig:"GEMINI_MODEL" default:"gemini-3.5-flash-lite"`
 }
 
 type HTTPConfig struct {
@@ -101,6 +103,7 @@ func NewConfig() (*Config, error) {
 		masked.Database.Password = "***"
 		masked.JWTSecret = "***"
 		masked.MQTT.Password = "***"
+		masked.GeminiAPIKey = "***"
 		log.Debug().Interface("config", masked).Msg("[Config.ProvideConfig] Config loaded")
 	}
 	if cfg.Env == "prod" && len(cfg.JWTSecret) < 32 {

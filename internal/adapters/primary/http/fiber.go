@@ -41,7 +41,7 @@ func NewFiber(
 ) (*Fiber, func(), error) {
 	fiberConfig := fiber.Config{
 		AppName:               cfg.AppName,
-		BodyLimit:             6 << 20,
+		BodyLimit:             10 << 20,
 		DisableStartupMessage: true,
 		ErrorHandler:          errorHandler,
 	}

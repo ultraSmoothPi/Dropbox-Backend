@@ -6,6 +6,7 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/handlers"
 	primarymqtt "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/mqtt"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/certificate_authority"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gemini"
 	adaptergorm "github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
@@ -23,6 +24,7 @@ var MainBindingSet = wire.NewSet(
 	RepositorySet,
 	wire.Bind(new(repositories.AvatarStorage), new(*seaweed_fs.Client)),
 	wire.Bind(new(services.CertificateIssuer), new(*certificate_authority.CertificateAuthority)),
+	wire.Bind(new(gemini.Analyzer), new(*gemini.Client)),
 	wire.Bind(new(primarymqtt.MessageService), new(*services.MQTTService)),
 	wire.Struct(new(Application), "*"),
 )
@@ -41,6 +43,7 @@ var AdapterSet = wire.NewSet(
 	primarymqtt.NewPrimaryMQTTHandler,
 	adaptergorm.ProvideGorm,
 	certificate_authority.NewCertificateAuthority,
+	gemini.NewClient,
 )
 
 var HandlerSet = wire.NewSet(
@@ -50,6 +53,7 @@ var HandlerSet = wire.NewSet(
 	handlers.NewDebugHandler,
 	handlers.NewDropBoxHandler,
 	handlers.NewParcelHandler,
+	handlers.NewIntrusionHandler,
 )
 
 var ServiceSet = wire.NewSet(
@@ -59,6 +63,7 @@ var ServiceSet = wire.NewSet(
 	services.NewDropBoxService,
 	services.NewParcelService,
 	services.NewMQTTService,
+	services.NewIntrusionService,
 )
 
 var RepositorySet = wire.NewSet(
@@ -68,4 +73,5 @@ var RepositorySet = wire.NewSet(
 	repositories.NewDebugRepository,
 	repositories.NewDropBoxRepository,
 	repositories.NewParcelRepository,
+	repositories.NewIntrusionEventRepository,
 )
