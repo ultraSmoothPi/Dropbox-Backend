@@ -56,7 +56,7 @@ func (s *IntrusionService) Upload(ctx context.Context, input *models.CreateIntru
 	if *input.MotionScore < 0 || *input.MotionScore > 1 {
 		return nil, ErrInvalidIntrusionEvent
 	}
-	if *input.Detector != "pir" && *input.Detector != "frame_difference" && *input.Detector != "manual_test" {
+	if *input.Detector != "pir" && *input.Detector != "frame_difference" && *input.Detector != "manual_test" && *input.Detector != "accelerometer" {
 		return nil, ErrInvalidIntrusionEvent
 	}
 	if _, err := s.boxes.GetClaimedByID(ctx, *input.DropBoxID); err != nil {

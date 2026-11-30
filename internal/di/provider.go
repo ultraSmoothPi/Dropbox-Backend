@@ -59,6 +59,7 @@ var HandlerSet = wire.NewSet(
 	handlers.NewParcelHandler,
 	handlers.NewIntrusionHandler,
 	handlers.NewLineHandler,
+	handlers.NewDeviceLogHandler,
 )
 
 var ServiceSet = wire.NewSet(
@@ -70,6 +71,7 @@ var ServiceSet = wire.NewSet(
 	services.NewMQTTService,
 	services.NewIntrusionService,
 	services.NewLineService,
+	services.NewDeviceLogService,
 )
 
 var RepositorySet = wire.NewSet(
@@ -80,4 +82,5 @@ var RepositorySet = wire.NewSet(
 	repositories.NewDropBoxRepository,
 	repositories.NewParcelRepository,
 	repositories.NewIntrusionEventRepository,
+	repositories.NewDeviceLogRepository,
 )

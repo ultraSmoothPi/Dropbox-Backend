@@ -29,12 +29,13 @@ type CertificateIssuer interface {
 type DropBoxService struct {
 	repo              repositories.DropBoxRepository
 	issuer            CertificateIssuer
+	logs              *DeviceLogService
 	claimTTL, certTTL time.Duration
 	mtlsURL           string
 }
 
-func NewDropBoxService(repo repositories.DropBoxRepository, issuer CertificateIssuer, cfg *config.Config) *DropBoxService {
-	return &DropBoxService{repo: repo, issuer: issuer, claimTTL: cfg.Device.ClaimTTL, certTTL: cfg.Device.CertTTL, mtlsURL: cfg.MQTT.MTLSURL}
+func NewDropBoxService(repo repositories.DropBoxRepository, issuer CertificateIssuer, cfg *config.Config, logs *DeviceLogService) *DropBoxService {
+	return &DropBoxService{repo: repo, issuer: issuer, logs: logs, claimTTL: cfg.Device.ClaimTTL, certTTL: cfg.Device.CertTTL, mtlsURL: cfg.MQTT.MTLSURL}
 }
 
 func (s *DropBoxService) Create(ctx context.Context, owner int64, input *models.CreateDropBoxInput) (*models.DropBox, error) {
@@ -173,5 +174,15 @@ func (s *DropBoxService) ReceiveMessage(ctx context.Context, topic string, paylo
 	if status != "online" && status != "offline" {
 		return nil
 	}
-	return s.repo.UpdateDeviceStatus(ctx, parts[1], status, time.Now().UTC())
+	now := time.Now().UTC()
+	if err := s.repo.UpdateDeviceStatus(ctx, parts[1], status, now); err != nil {
+		return err
+	}
+	// An offline status is either the device's graceful disconnect or the
+	// broker's Last Will. Both mean the box is unreachable, so record one
+	// server-side log per outage (debounced inside the log service).
+	if status == "offline" && s.logs != nil {
+		return s.logs.RecordOffline(ctx, parts[1], &now)
+	}
+	return nil
 }

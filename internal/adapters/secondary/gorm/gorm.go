@@ -126,7 +126,8 @@ func ProvideGorm(cfg *config.Config) (*gorm.DB, func(), error) {
 			&dao.DropBox{},
 			&dao.Parcel{},
 			&dao.ParcelBox{},
-			&dao.IntrusionEvent{}); err != nil {
+			&dao.IntrusionEvent{},
+			&dao.DeviceLog{}); err != nil {
 			_ = conn.Close()
 			return nil, func() {}, err
 		}
