@@ -47,6 +47,14 @@ func (f *fakeDropBoxRepository) ListByOwner(context.Context, int64) ([]*models.D
 func (f *fakeDropBoxRepository) GetByOwner(context.Context, int64, string) (*models.DropBox, error) {
 	return nil, nil
 }
+func (f *fakeDropBoxRepository) GetClaimedByID(_ context.Context, id string) (*models.DropBox, error) {
+	for _, box := range f.boxes {
+		if box.ID != nil && *box.ID == id {
+			return box, nil
+		}
+	}
+	return nil, repositories.ErrDropBoxNotFound
+}
 func (f *fakeDropBoxRepository) GetByDeviceTokenHash(context.Context, string) (*models.DropBox, error) {
 	return nil, nil
 }
