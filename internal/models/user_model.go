@@ -11,8 +11,6 @@ type User struct {
 	LineUserID        *string
 	LineLinkCodeHash  *string
 	LineLinkExpiresAt *time.Time
-	LinePendingUserID *string
-	LineLinkNonce     *string
 	CreatedAt         *time.Time
 	UpdatedAt         *time.Time
 }

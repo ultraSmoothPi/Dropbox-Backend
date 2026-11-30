@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
@@ -18,31 +17,37 @@ import (
 )
 
 var (
-	ErrLineNotConfigured = errors.New("LINE Messaging API is not configured")
+	ErrLineNotConfigured = errors.New("LINE LIFF is not configured")
 	ErrLineAccountLinked = errors.New("LINE account is already linked")
 	ErrLineLinkInvalid   = errors.New("LINE link request is invalid or expired")
 )
 
-type LineMessaging interface {
-	IssueLinkToken(context.Context, string) (string, error)
-	SendText(context.Context, string, string) error
+type LineIdentity interface {
+	VerifyIDToken(context.Context, string, string) (string, error)
 }
 
 type LineService struct {
 	users repositories.UserRepository
-	line  LineMessaging
+	line  LineIdentity
 	cfg   *config.Config
 }
 
-func NewLineService(users repositories.UserRepository, line LineMessaging, cfg *config.Config) *LineService {
+func NewLineService(users repositories.UserRepository, line LineIdentity, cfg *config.Config) *LineService {
 	return &LineService{users: users, line: line, cfg: cfg}
+}
+
+func (s *LineService) LIFFID() (string, error) {
+	if s.cfg.Line.LIFFID == "" {
+		return "", ErrLineNotConfigured
+	}
+	return s.cfg.Line.LIFFID, nil
 }
 
 func (s *LineService) StartLink(ctx context.Context, userID int64) (*models.LineLinkStart, error) {
 	if userID < 1 {
 		return nil, ErrLineLinkInvalid
 	}
-	if s.cfg.Line.ChannelAccessToken == "" || s.cfg.Line.ChannelSecret == "" || strings.TrimSpace(s.cfg.Line.BotBasicID) == "" {
+	if s.cfg.Line.LoginChannelID == "" || s.cfg.Line.LIFFID == "" {
 		return nil, ErrLineNotConfigured
 	}
 	user, err := s.users.GetUserByID(ctx, userID)
@@ -67,12 +72,27 @@ func (s *LineService) StartLink(ctx context.Context, userID int64) (*models.Line
 		}
 		return nil, err
 	}
-	botID := strings.TrimSpace(s.cfg.Line.BotBasicID)
-	if !strings.HasPrefix(botID, "@") {
-		botID = "@" + botID
+	liffURL := "https://liff.line.me/" + url.PathEscape(s.cfg.Line.LIFFID) + "/" + url.PathEscape(code)
+	return &models.LineLinkStart{LIFFURL: liffURL, ExpiresAt: expires.Format(time.RFC3339)}, nil
+}
+
+func (s *LineService) CompleteLink(ctx context.Context, code, idToken string) error {
+	if len(code) < 32 || len(code) > 128 || idToken == "" || len(idToken) > 8192 || s.cfg.Line.LoginChannelID == "" {
+		return ErrLineLinkInvalid
 	}
-	friendURL := "https://line.me/R/oaMessage/" + url.QueryEscape(botID) + "/?" + url.QueryEscape("Link account "+code)
-	return &models.LineLinkStart{FriendURL: friendURL, ExpiresAt: expires.Format(time.RFC3339)}, nil
+	lineUserID, err := s.line.VerifyIDToken(ctx, idToken, s.cfg.Line.LoginChannelID)
+	if err != nil || lineUserID == "" {
+		return ErrLineLinkInvalid
+	}
+	sum := sha256.Sum256([]byte(code))
+	err = s.users.CompleteLineLink(ctx, hex.EncodeToString(sum[:]), lineUserID, time.Now().UTC())
+	if errors.Is(err, repositories.ErrLineAccountAlreadyLinked) {
+		return ErrLineAccountLinked
+	}
+	if errors.Is(err, repositories.ErrLineLinkExpired) {
+		return ErrLineLinkInvalid
+	}
+	return err
 }
 
 func (s *LineService) Status(ctx context.Context, userID int64) (*models.LineLinkStatus, error) {
@@ -91,74 +111,6 @@ func (s *LineService) Unlink(ctx context.Context, userID int64) error {
 		return ErrLineLinkInvalid
 	}
 	return s.users.UnlinkLineUser(ctx, userID)
-}
-
-func (s *LineService) ProcessWebhook(ctx context.Context, events []models.LineWebhookEvent) error {
-	for _, event := range events {
-		switch event.Type {
-		case "message":
-			if event.MessageType == "text" {
-				if err := s.processLinkCode(ctx, event.UserID, event.Text); err != nil {
-					return err
-				}
-			}
-		case "accountLink":
-			if event.LinkResult == "ok" {
-				err := s.users.CompleteLineLink(ctx, event.Nonce, event.UserID, time.Now().UTC())
-				if errors.Is(err, repositories.ErrLineLinkExpired) {
-					continue
-				}
-				if errors.Is(err, repositories.ErrLineAccountAlreadyLinked) {
-					if clearErr := s.users.FailLineLink(ctx, event.Nonce); clearErr != nil {
-						return clearErr
-					}
-					continue
-				}
-				if err != nil {
-					return err
-				}
-			} else if event.Nonce != "" {
-				if err := s.users.FailLineLink(ctx, event.Nonce); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func (s *LineService) processLinkCode(ctx context.Context, lineUserID, text string) error {
-	if lineUserID == "" {
-		return nil
-	}
-	parts := strings.Fields(text)
-	if len(parts) != 3 || !strings.EqualFold(parts[0], "link") || !strings.EqualFold(parts[1], "account") {
-		return nil
-	}
-	code := parts[2]
-	sum := sha256.Sum256([]byte(code))
-	codeHash := hex.EncodeToString(sum[:])
-	user, err := s.users.FindLineLinkByCode(ctx, codeHash, time.Now().UTC())
-	if err != nil || user == nil || user.ID == nil {
-		return err
-	}
-	linkToken, err := s.line.IssueLinkToken(ctx, lineUserID)
-	if err != nil {
-		return err
-	}
-	nonce, err := randomLineToken(24)
-	if err != nil {
-		return err
-	}
-	expires := time.Now().UTC().Add(10 * time.Minute)
-	if err = s.users.SetPendingLineUser(ctx, *user.ID, codeHash, lineUserID, nonce, expires); errors.Is(err, repositories.ErrLineLinkExpired) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	linkURL := "https://access.line.me/dialog/bot/accountLink?" + url.Values{"linkToken": {linkToken}, "nonce": {nonce}}.Encode()
-	return s.line.SendText(ctx, lineUserID, "Tap this link to connect your Smart Dropbox account: "+linkURL)
 }
 
 func randomLineToken(size int) (string, error) {

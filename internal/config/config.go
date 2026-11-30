@@ -31,8 +31,8 @@ type Config struct {
 
 type LineConfig struct {
 	ChannelAccessToken string `envconfig:"CHANNEL_ACCESS_TOKEN"`
-	ChannelSecret      string `envconfig:"CHANNEL_SECRET"`
-	BotBasicID         string `envconfig:"BOT_BASIC_ID"`
+	LoginChannelID     string `envconfig:"LOGIN_CHANNEL_ID"`
+	LIFFID             string `envconfig:"LIFF_ID"`
 }
 
 type HTTPConfig struct {
@@ -112,7 +112,6 @@ func NewConfig() (*Config, error) {
 		masked.MQTT.Password = "***"
 		masked.GeminiAPIKey = "***"
 		masked.Line.ChannelAccessToken = "***"
-		masked.Line.ChannelSecret = "***"
 		log.Debug().Interface("config", masked).Msg("[Config.ProvideConfig] Config loaded")
 	}
 	if cfg.Env == "prod" && len(cfg.JWTSecret) < 32 {

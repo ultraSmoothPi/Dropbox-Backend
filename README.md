@@ -23,10 +23,11 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 | `POST /api/v1/auth/logout` | Clear the session cookie |
 | `GET /api/v1/auth/session` | Return the authenticated user |
 | `PATCH /api/v1/auth/profile` | Update the authenticated user's username and/or avatar (multipart) |
+| `GET /api/v1/line/config` | Return the public LIFF app ID |
 | `POST /api/v1/line/link` | Start LINE add-friend and account-link flow |
+| `POST /api/v1/line/link/complete` | Verify LIFF ID token and complete the one-time account link |
 | `GET /api/v1/line/link` | Check whether LINE is linked |
 | `DELETE /api/v1/line/link` | Unlink LINE |
-| `POST /api/v1/line/webhook` | Receive signed LINE Messaging API events |
 | `GET /api/v1/debug/messages?limit=&topic=&search=` | Query stored MQTT messages |
 | `GET /api/v1/debug/messages/stream` | Receive live messages over SSE |
 | `GET /api/v1/dropboxes` | List the authenticated user's drop boxes |
@@ -81,7 +82,50 @@ certificate CN) and let the backend subscribe to `dropbox/+/logs` and
 `dropbox/+/status`. Keep the broker `message_size_limit` small (for example
 64 KB) because images never belong in MQTT.
 
-LINE linking uses the Messaging API account-link feature. Set `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_CHANNEL_SECRET`, and `LINE_BOT_BASIC_ID` in the backend environment. Set the channel webhook URL to `https://<api-host>/api/v1/line/webhook` and enable webhooks. The profile page provides an add-friend chat QR with a one-time code; after the user sends it, the bot sends the official LINE account-link URL. Webhook signatures are verified before processing. Users can unlink LINE from the profile page.
+### LINE LIFF account linking
+
+The profile page creates a short-lived, one-time link code and opens
+`https://liff.line.me/{LIFF_ID}/{code}`. LINE initially redirects to the LIFF
+endpoint with the extra path in `liff.state`; the LIFF SDK restores that path
+and opens `/line/link/{code}`. The app initializes LIFF on both endpoint URLs,
+asks the user to add the Official Account, and sends the ID token and path code
+to the backend. The backend verifies the ID token with LINE and consumes the
+code once. It does not link accounts by sending a chat message, and no LINE
+webhook is needed for account linking.
+
+Set it up in LINE Developers:
+
+1. Create a **LINE Login channel** under the same provider as the LINE Official
+   Account's Messaging API channel. LINE user IDs are scoped to a provider.
+2. In the LINE Login channel, link the Official Account as the bot/add-friend
+   option. This must be the account whose Messaging API channel sends alerts.
+3. Add a LIFF app to the LINE Login channel. Set **Size** to **Full** and
+   **Endpoint URL** to `https://cloud.captainistz.me/line/link`. Enable the
+   `openid` and `profile` scopes, then copy its LIFF ID. Full view is required
+   for the in-app add-friend prompt and `profile` is required to check
+   friendship status.
+4. Configure the backend environment:
+
+   ```env
+   LINE_LOGIN_CHANNEL_ID=<LINE Login channel ID>
+   LINE_LIFF_ID=<LIFF app ID>
+   LINE_CHANNEL_ACCESS_TOKEN=<Messaging API channel access token>
+   ```
+
+   The access token is used for event alert pushes. Account linking itself uses
+   the Login channel ID and LIFF ID.
+5. Rebuild and deploy both the backend and frontend. The profile page retrieves
+   the LIFF ID from the backend, so no frontend LIFF environment variable is
+   needed. Ensure the frontend serves both `/line/link` and
+   `/line/link/{code}` over HTTPS at the configured hostname.
+6. From **Profile**, choose **Add LINE** and scan/open the generated link in
+   LINE. Authorize the LINE Login prompt and confirm adding the Official
+   Account. The profile should then show LINE as connected; unlinking remains
+   available there.
+
+LINE requires the user to approve the add-friend prompt and grant the requested
+`openid`/`profile` access. The LIFF flow combines these steps with account
+linking, but cannot silently add the Official Account or bypass consent.
 
 ## Layers
 

@@ -1,24 +1,28 @@
 package handlers
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/dto"
-	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/services"
 )
 
-type LineHandler struct {
-	service *services.LineService
-	secret  string
+type LineHandler struct{ service *services.LineService }
+
+func NewLineHandler(service *services.LineService) *LineHandler {
+	return &LineHandler{service: service}
 }
 
-func NewLineHandler(service *services.LineService, cfg *config.Config) *LineHandler {
-	return &LineHandler{service: service, secret: cfg.Line.ChannelSecret}
+func (h *LineHandler) LIFFConfig(c *fiber.Ctx) error {
+	liffID, err := h.service.LIFFID()
+	if errors.Is(err, services.ErrLineNotConfigured) {
+		return fiber.NewError(fiber.StatusServiceUnavailable, "LINE LIFF is not configured")
+	}
+	if err != nil {
+		return err
+	}
+	return c.JSON(dto.GeneralResponse[dto.LineLIFFConfigResponseDTO]{Data: dto.LineLIFFConfigResponseDTO{LIFFID: liffID}})
 }
 
 func (h *LineHandler) StartLink(c *fiber.Ctx) error {
@@ -28,7 +32,7 @@ func (h *LineHandler) StartLink(c *fiber.Ctx) error {
 	}
 	link, err := h.service.StartLink(c.UserContext(), userID)
 	if errors.Is(err, services.ErrLineNotConfigured) {
-		return fiber.NewError(fiber.StatusServiceUnavailable, "LINE account linking is not configured")
+		return fiber.NewError(fiber.StatusServiceUnavailable, "LINE LIFF is not configured")
 	}
 	if errors.Is(err, services.ErrLineAccountLinked) {
 		return fiber.NewError(fiber.StatusConflict, "a LINE account is already linked")
@@ -39,6 +43,24 @@ func (h *LineHandler) StartLink(c *fiber.Ctx) error {
 	var response dto.LineLinkStartResponseDTO
 	response.FromModel(link)
 	return c.JSON(dto.GeneralResponse[dto.LineLinkStartResponseDTO]{Data: response})
+}
+
+func (h *LineHandler) CompleteLink(c *fiber.Ctx) error {
+	var request dto.CompleteLineLinkRequestDTO
+	if err := c.BodyParser(&request); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid LINE link request")
+	}
+	err := h.service.CompleteLink(c.UserContext(), request.Code, request.IDToken)
+	if errors.Is(err, services.ErrLineLinkInvalid) {
+		return fiber.NewError(fiber.StatusBadRequest, "LINE link code is invalid or expired")
+	}
+	if errors.Is(err, services.ErrLineAccountLinked) {
+		return fiber.NewError(fiber.StatusConflict, "this LINE account is already linked")
+	}
+	if err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (h *LineHandler) Status(c *fiber.Ctx) (dto.LineLinkStatusResponseDTO, error) {
@@ -62,25 +84,4 @@ func (h *LineHandler) Unlink(c *fiber.Ctx) error {
 		return err
 	}
 	return c.SendStatus(fiber.StatusNoContent)
-}
-
-func (h *LineHandler) Webhook(c *fiber.Ctx) error {
-	if h.secret == "" {
-		return fiber.NewError(fiber.StatusServiceUnavailable, "LINE webhook is not configured")
-	}
-	body := c.Body()
-	mac := hmac.New(sha256.New, []byte(h.secret))
-	_, _ = mac.Write(body)
-	signature, err := base64.StdEncoding.DecodeString(c.Get("x-line-signature"))
-	if err != nil || !hmac.Equal(signature, mac.Sum(nil)) {
-		return fiber.NewError(fiber.StatusUnauthorized, "invalid LINE webhook signature")
-	}
-	var request dto.LineWebhookRequestDTO
-	if err := c.BodyParser(&request); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid LINE webhook")
-	}
-	if err := h.service.ProcessWebhook(c.UserContext(), request.ToModel()); err != nil {
-		return err
-	}
-	return c.SendStatus(fiber.StatusOK)
 }

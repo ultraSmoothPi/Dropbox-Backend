@@ -60,18 +60,34 @@ func (c *Client) request(ctx context.Context, method, endpoint string, body any,
 	return nil
 }
 
-func (c *Client) IssueLinkToken(ctx context.Context, lineUserID string) (string, error) {
-	var response struct {
-		LinkToken string `json:"linkToken"`
-	}
-	err := c.request(ctx, http.MethodPost, "https://api.line.me/v2/bot/user/"+url.PathEscape(lineUserID)+"/linkToken", nil, &response)
+func (c *Client) VerifyIDToken(ctx context.Context, idToken, clientID string) (string, error) {
+	form := url.Values{"id_token": {idToken}, "client_id": {clientID}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.line.me/oauth2/v2.1/verify", strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", err
 	}
-	if response.LinkToken == "" {
-		return "", fmt.Errorf("LINE returned an empty account link token")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", err
 	}
-	return response.LinkToken, nil
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		return "", fmt.Errorf("LINE ID token verification returned %s: %s", resp.Status, strings.TrimSpace(string(data)))
+	}
+	var claims struct {
+		Subject  string `json:"sub"`
+		Audience string `json:"aud"`
+		Issuer   string `json:"iss"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
+		return "", err
+	}
+	if claims.Subject == "" || claims.Audience != clientID || claims.Issuer != "https://access.line.me" {
+		return "", fmt.Errorf("LINE ID token has invalid issuer, audience, or subject")
+	}
+	return claims.Subject, nil
 }
 
 func (c *Client) SendText(ctx context.Context, lineUserID, message string) error {

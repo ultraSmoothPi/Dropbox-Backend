@@ -67,7 +67,7 @@ func InitializeApp() (*Application, func(), error) {
 	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, userRepository, fileRepository, geminiClient, line_messagingClient, configConfig)
 	intrusionHandler := handlers.NewIntrusionHandler(intrusionService, configConfig)
 	lineService := services.NewLineService(userRepository, line_messagingClient, configConfig)
-	lineHandler := handlers.NewLineHandler(lineService, configConfig)
+	lineHandler := handlers.NewLineHandler(lineService)
 	deviceLogHandler := handlers.NewDeviceLogHandler(deviceLogService)
 	router := &http.Router{
 		GeneralHandler:   generalHandler,

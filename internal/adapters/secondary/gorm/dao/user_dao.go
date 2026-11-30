@@ -15,8 +15,6 @@ type User struct {
 	LineUserID        *string    `gorm:"column:line_user_id;type:varchar(64);uniqueIndex"`
 	LineLinkCodeHash  *string    `gorm:"column:line_link_code_hash;type:char(64);index"`
 	LineLinkExpiresAt *time.Time `gorm:"column:line_link_expires_at;type:timestamptz"`
-	LinePendingUserID *string    `gorm:"column:line_pending_user_id;type:varchar(64)"`
-	LineLinkNonce     *string    `gorm:"column:line_link_nonce;type:varchar(128);uniqueIndex"`
 	CreatedAt         *time.Time `gorm:"column:created_at;type:timestamptz;not null"`
 	UpdatedAt         *time.Time `gorm:"column:updated_at;type:timestamptz;not null"`
 }
@@ -24,7 +22,7 @@ type User struct {
 func (User) TableName() string { return "users" }
 
 func (d User) ToModel() *models.User {
-	return &models.User{ID: d.ID, Username: d.Username, Email: d.Email, PasswordHash: d.PasswordHash, AvatarPath: d.AvatarPath, LineUserID: d.LineUserID, LineLinkCodeHash: d.LineLinkCodeHash, LineLinkExpiresAt: d.LineLinkExpiresAt, LinePendingUserID: d.LinePendingUserID, LineLinkNonce: d.LineLinkNonce, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
+	return &models.User{ID: d.ID, Username: d.Username, Email: d.Email, PasswordHash: d.PasswordHash, AvatarPath: d.AvatarPath, LineUserID: d.LineUserID, LineLinkCodeHash: d.LineLinkCodeHash, LineLinkExpiresAt: d.LineLinkExpiresAt, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt}
 }
 
 func (d *User) FromModel(m *models.User) {
@@ -36,8 +34,6 @@ func (d *User) FromModel(m *models.User) {
 	d.LineUserID = m.LineUserID
 	d.LineLinkCodeHash = m.LineLinkCodeHash
 	d.LineLinkExpiresAt = m.LineLinkExpiresAt
-	d.LinePendingUserID = m.LinePendingUserID
-	d.LineLinkNonce = m.LineLinkNonce
 	d.CreatedAt = m.CreatedAt
 	d.UpdatedAt = m.UpdatedAt
 }
