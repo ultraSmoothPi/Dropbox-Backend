@@ -29,6 +29,7 @@ type IntrusionEventResponseDTO struct {
 	Detector       *string    `json:"detector"`
 	MotionScore    *float64   `json:"motionScore"`
 	ImageURLs      []string   `json:"imageUrls"`
+	ImageKeys      []string   `json:"imageKeys"`
 	Status         *string    `json:"status"`
 	PersonDetected *bool      `json:"personDetected"`
 	Suspicious     *bool      `json:"suspicious"`
@@ -54,9 +55,11 @@ func (d *IntrusionEventResponseDTO) FromModel(m *models.IntrusionEvent) {
 	d.Model = m.Model
 	d.LastError = m.LastError
 	d.ImageURLs = make([]string, 0)
+	d.ImageKeys = make([]string, 0)
 	if m.ImagePaths != nil {
-		for index := range *m.ImagePaths {
+		for index, key := range *m.ImagePaths {
 			d.ImageURLs = append(d.ImageURLs, fmt.Sprintf("/api/v1/events/%s/images/%d", *m.ID, index))
+			d.ImageKeys = append(d.ImageKeys, key)
 		}
 	}
 }

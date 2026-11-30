@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"strconv"
-	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -46,16 +45,6 @@ func (h *IntrusionHandler) RequireDeviceCertificate(c *fiber.Ctx) error {
 	}
 	c.Locals("authenticatedDeviceID", deviceID)
 	return c.Next()
-}
-
-func certificateCommonName(subject string) string {
-	for _, attribute := range strings.Split(subject, ",") {
-		key, value, found := strings.Cut(strings.TrimSpace(attribute), "=")
-		if found && key == "CN" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
 }
 
 func (h *IntrusionHandler) Upload(c *fiber.Ctx) error {

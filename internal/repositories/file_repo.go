@@ -21,6 +21,7 @@ type AvatarStorage interface {
 type FileRepository interface {
 	StoreAvatar(ctx context.Context, upload *models.AvatarUpload) (*models.StoredFile, error)
 	StoreEventImage(ctx context.Context, boxID, eventID string, index int, upload *models.EventImage) (*models.StoredFile, error)
+	StoreLogImage(ctx context.Context, boxID, eventID, kind string, index int, upload *models.EventImage) (*models.StoredFile, error)
 	Read(ctx context.Context, key string) ([]byte, error)
 	PublicURL(key string) string
 	Delete(ctx context.Context, file *models.StoredFile) error
@@ -54,6 +55,21 @@ func (r *fileRepo) StoreEventImage(ctx context.Context, boxID, eventID string, i
 		return nil, errors.New("event images must be JPEG or PNG")
 	}
 	key := path.Join("events", boxID, eventID, fmt.Sprintf("frame-%02d%s", index+1, extension))
+	if err := r.storage.Put(ctx, key, *upload.ContentType, *upload.Data); err != nil {
+		return nil, err
+	}
+	return &models.StoredFile{Path: &key}, nil
+}
+
+func (r *fileRepo) StoreLogImage(ctx context.Context, boxID, eventID, kind string, index int, upload *models.EventImage) (*models.StoredFile, error) {
+	if upload == nil || upload.ContentType == nil || upload.Data == nil || index < 0 {
+		return nil, errors.New("log image is required")
+	}
+	extension := map[string]string{"image/jpeg": ".jpg", "image/png": ".png"}[*upload.ContentType]
+	if extension == "" {
+		return nil, errors.New("log images must be JPEG or PNG")
+	}
+	key := path.Join("logs", boxID, eventID, fmt.Sprintf("%s-%02d%s", kind, index, extension))
 	if err := r.storage.Put(ctx, key, *upload.ContentType, *upload.Data); err != nil {
 		return nil, err
 	}

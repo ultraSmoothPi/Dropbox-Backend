@@ -54,18 +54,21 @@ func InitializeApp() (*Application, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig)
+	deviceLogRepository := repositories.NewDeviceLogRepository(db)
+	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
+	deviceLogService := services.NewDeviceLogService(deviceLogRepository, dropBoxRepository, intrusionEventRepository, fileRepository)
+	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig, deviceLogService)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
 	parcelRepository := repositories.NewParcelRepository(db)
 	parcelService := services.NewParcelService(parcelRepository, dropBoxRepository)
 	parcelHandler := handlers.NewParcelHandler(parcelService)
-	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
 	geminiClient := gemini.NewClient(configConfig)
 	line_messagingClient := line_messaging.NewFromConfig(configConfig)
 	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, userRepository, fileRepository, geminiClient, line_messagingClient, configConfig)
 	intrusionHandler := handlers.NewIntrusionHandler(intrusionService, configConfig)
 	lineService := services.NewLineService(userRepository, line_messagingClient, configConfig)
 	lineHandler := handlers.NewLineHandler(lineService, configConfig)
+	deviceLogHandler := handlers.NewDeviceLogHandler(deviceLogService)
 	router := &http.Router{
 		GeneralHandler:   generalHandler,
 		AuthHandler:      authHandler,
@@ -74,13 +77,14 @@ func InitializeApp() (*Application, func(), error) {
 		ParcelHandler:    parcelHandler,
 		IntrusionHandler: intrusionHandler,
 		LineHandler:      lineHandler,
+		DeviceLogHandler: deviceLogHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	mqttService := services.NewMQTTService(debugService, dropBoxService)
+	mqttService := services.NewMQTTService(debugService, deviceLogService, dropBoxService)
 	mqttHandler, err := mqtt.NewPrimaryMQTTHandler(configConfig, mqttService)
 	if err != nil {
 		cleanup2()
