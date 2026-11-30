@@ -26,6 +26,7 @@ type DropBoxRepository interface {
 	GetPendingClaim(context.Context, string, time.Time) (*models.DropBox, error)
 	ConsumeClaim(context.Context, string, time.Time, string, time.Time, string) (*models.DropBox, error)
 	UpdateDeviceStatus(context.Context, string, string, time.Time) error
+	TouchLastSeen(context.Context, string, time.Time) error
 	UpdateByOwner(context.Context, int64, string, string, string, time.Time) (*models.DropBox, error)
 	DeleteByOwner(context.Context, int64, string) error
 	GetClaimedByID(context.Context, string) (*models.DropBox, error)
@@ -88,6 +89,13 @@ func (r *dropboxRepo) SetClaimToken(ctx context.Context, userID int64, id, token
 
 func (r *dropboxRepo) UpdateDeviceStatus(ctx context.Context, id, status string, at time.Time) error {
 	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).Where("id = ? AND claimed_at IS NOT NULL", id).Updates(map[string]any{"status": status, "last_seen_at": at, "updated_at": at})
+	return result.Error
+}
+
+// TouchLastSeen records heartbeat liveness without changing the presence
+// status, which remains owned by the retained status topic and broker LWT.
+func (r *dropboxRepo) TouchLastSeen(ctx context.Context, id string, at time.Time) error {
+	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).Where("id = ? AND claimed_at IS NOT NULL", id).Updates(map[string]any{"last_seen_at": at, "updated_at": at})
 	return result.Error
 }
 

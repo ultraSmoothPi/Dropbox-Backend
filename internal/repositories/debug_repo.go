@@ -41,6 +41,14 @@ func (r *debugRepo) ListMessages(ctx context.Context, query *models.MQTTQuery) (
 		term := "%" + strings.TrimSpace(*query.Search) + "%"
 		stmt = stmt.Where("(topic ILIKE ? OR payload ILIKE ?)", term, term)
 	}
+	if query != nil && query.Channel != nil {
+		switch strings.TrimSpace(*query.Channel) {
+		case "logs", "status", "heartbeat":
+			stmt = stmt.Where("topic LIKE ?", "dropbox/%/"+strings.TrimSpace(*query.Channel))
+		case "ack":
+			stmt = stmt.Where("topic LIKE ?", "dropbox/%/logs/ack")
+		}
+	}
 	var rows []dao.MQTTMessage
 	if err := stmt.Order("time DESC").Limit(limit).Find(&rows).Error; err != nil {
 		return nil, err

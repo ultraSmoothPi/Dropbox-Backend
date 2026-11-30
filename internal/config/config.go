@@ -44,7 +44,7 @@ type MQTTConfig struct {
 	ClientID  string `envconfig:"CLIENT_ID" default:"smart-dropbox-backend"`
 	Username  string `envconfig:"USERNAME"`
 	Password  string `envconfig:"PASSWORD"`
-	Topics    string `envconfig:"TOPICS" default:"dropbox/+/logs,dropbox/+/status"`
+	Topics    string `envconfig:"TOPICS" default:"dropbox/+/logs,dropbox/+/status,dropbox/+/heartbeat"`
 	QoS       byte   `envconfig:"QOS" default:"1"`
 	MTLSURL   string `envconfig:"MTLS_URL" default:"mqtts://localhost:8884"`
 }

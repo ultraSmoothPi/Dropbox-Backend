@@ -28,6 +28,7 @@ func (h *DebugHandler) List(c *fiber.Ctx) (any, error) {
 	}
 	query.Topic = c.Query("topic")
 	query.Search = c.Query("search")
+	query.Channel = c.Query("channel")
 	messages, err := h.service.ListMessages(c.UserContext(), query.ToModel())
 	if err != nil {
 		return nil, err

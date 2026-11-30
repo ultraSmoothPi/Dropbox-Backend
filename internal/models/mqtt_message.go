@@ -11,9 +11,10 @@ type MQTTMessage struct {
 }
 
 type MQTTQuery struct {
-	Limit  *int
-	Topic  *string
-	Search *string
+	Limit   *int
+	Topic   *string
+	Search  *string
+	Channel *string
 }
 
 type MQTTIngress struct {

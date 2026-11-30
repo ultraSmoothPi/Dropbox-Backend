@@ -28,7 +28,7 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 | `POST /api/v1/line/link/complete` | Verify LIFF ID token and complete the one-time account link |
 | `GET /api/v1/line/link` | Check whether LINE is linked |
 | `DELETE /api/v1/line/link` | Unlink LINE |
-| `GET /api/v1/debug/messages?limit=&topic=&search=` | Query stored MQTT messages |
+| `GET /api/v1/debug/messages?limit=&topic=&search=&channel=` | Query stored MQTT messages; channel can be status, logs, heartbeat, or ack |
 | `GET /api/v1/debug/messages/stream` | Receive live messages over SSE |
 | `GET /api/v1/dropboxes` | List the authenticated user's drop boxes |
 | `POST /api/v1/dropboxes` | Create a drop box |
@@ -76,10 +76,30 @@ Log types: `person.detected`, `parcel.unknown`, `parcel.stored`,
 tamper logs link to the existing `intrusion_events` record through
 `intrusionEventId`.
 
+### Heartbeats and log acknowledgements
+
+The box publishes `dropbox/{boxId}/heartbeat` after connecting and every
+`DROPBOX_HEARTBEAT_SECONDS` (default 30). The payload is
+`{"v":1,"boxId":"...","sentAt":"..."}` at QoS 0. The backend refreshes
+`drop_boxes.last_seen_at` without changing the `status` field.
+
+After a `logs` message is persisted, the backend publishes
+`dropbox/{boxId}/logs/ack` at QoS 1:
+
+```json
+{ "v": 1, "boxId": "...", "eventId": "...", "status": "stored", "storedAt": "..." }
+```
+
+The box removes the matching event from its local outbox. The backend stores
+both inbound messages and its own acks in `mqtt_messages`; the debug console
+groups them into `Logs`, `Status`, `Heartbeat`, and `Ack` tabs.
+
 The broker ACL must let each device write `dropbox/%u/logs`,
-`dropbox/%u/status` (with `use_identity_as_username true`, `%u` is the
-certificate CN) and let the backend subscribe to `dropbox/+/logs` and
-`dropbox/+/status`. Keep the broker `message_size_limit` small (for example
+`dropbox/%u/status`, `dropbox/%u/heartbeat`, and read
+`dropbox/%u/logs/ack` (with `use_identity_as_username true`, `%u` is the
+certificate CN). The backend subscribes to `dropbox/+/logs`,
+`dropbox/+/status`, and `dropbox/+/heartbeat`, and publishes
+`dropbox/+/logs/ack`. Keep the broker `message_size_limit` small (for example
 64 KB) because images never belong in MQTT.
 
 ### LINE LIFF account linking

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -165,24 +166,60 @@ func (s *DropBoxService) AuthenticateDevice(ctx context.Context, token string) (
 	return box, nil
 }
 
+const maxHeartbeatPayloadBytes = 1 << 10
+
 func (s *DropBoxService) ReceiveMessage(ctx context.Context, topic string, payload []byte, qos byte) error {
 	parts := strings.Split(topic, "/")
-	if len(parts) != 3 || parts[0] != "dropbox" || parts[2] != "status" {
+	if len(parts) != 3 || parts[0] != "dropbox" {
 		return nil
 	}
+	switch parts[2] {
+	case "status":
+		return s.handleStatus(ctx, parts[1], payload)
+	case "heartbeat":
+		return s.handleHeartbeat(ctx, parts[1], payload)
+	default:
+		return nil
+	}
+}
+
+func (s *DropBoxService) handleStatus(ctx context.Context, boxID string, payload []byte) error {
 	status := strings.TrimSpace(string(payload))
 	if status != "online" && status != "offline" {
 		return nil
 	}
 	now := time.Now().UTC()
-	if err := s.repo.UpdateDeviceStatus(ctx, parts[1], status, now); err != nil {
+	if err := s.repo.UpdateDeviceStatus(ctx, boxID, status, now); err != nil {
 		return err
 	}
 	// An offline status is either the device's graceful disconnect or the
 	// broker's Last Will. Both mean the box is unreachable, so record one
 	// server-side log per outage (debounced inside the log service).
 	if status == "offline" && s.logs != nil {
-		return s.logs.RecordOffline(ctx, parts[1], &now)
+		return s.logs.RecordOffline(ctx, boxID, &now)
 	}
 	return nil
+}
+
+// handleHeartbeat refreshes last_seen_at so the dashboard can show liveness
+// between status changes. Presence itself stays owned by the status topic.
+func (s *DropBoxService) handleHeartbeat(ctx context.Context, boxID string, payload []byte) error {
+	if _, err := uuid.Parse(boxID); err != nil {
+		return nil
+	}
+	if len(payload) == 0 || len(payload) > maxHeartbeatPayloadBytes {
+		return nil
+	}
+	var heartbeat models.HeartbeatEnvelope
+	if err := json.Unmarshal(payload, &heartbeat); err != nil {
+		return nil
+	}
+	if heartbeat.Version != 1 || heartbeat.BoxID != boxID {
+		return nil
+	}
+	now := time.Now().UTC()
+	if !heartbeat.SentAt.IsZero() && (heartbeat.SentAt.After(now.Add(5*time.Minute)) || heartbeat.SentAt.Before(now.Add(-24*time.Hour))) {
+		return nil
+	}
+	return s.repo.TouchLastSeen(ctx, boxID, now)
 }

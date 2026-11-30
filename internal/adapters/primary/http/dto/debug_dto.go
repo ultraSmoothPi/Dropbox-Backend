@@ -11,13 +11,14 @@ type DebugMessageRequestDTO struct {
 	QoS     byte   `json:"qos"`
 }
 type MQTTQueryDTO struct {
-	Limit  int    `query:"limit"`
-	Topic  string `query:"topic"`
-	Search string `query:"search"`
+	Limit   int    `query:"limit"`
+	Topic   string `query:"topic"`
+	Search  string `query:"search"`
+	Channel string `query:"channel"`
 }
 
 func (d MQTTQueryDTO) ToModel() *models.MQTTQuery {
-	return &models.MQTTQuery{Limit: &d.Limit, Topic: &d.Topic, Search: &d.Search}
+	return &models.MQTTQuery{Limit: &d.Limit, Topic: &d.Topic, Search: &d.Search, Channel: &d.Channel}
 }
 
 type MQTTMessageDTO struct {

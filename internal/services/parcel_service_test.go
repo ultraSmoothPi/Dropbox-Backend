@@ -37,7 +37,9 @@ func (f *fakeParcelRepository) SetStatusByTrackingID(context.Context, string, st
 func (f *fakeParcelRepository) DeleteIfWaiting(context.Context, int64, string) error { return nil }
 
 type fakeDropBoxRepository struct {
-	boxes []*models.DropBox
+	boxes     []*models.DropBox
+	touchedID string
+	touchedAt time.Time
 }
 
 func (f *fakeDropBoxRepository) Create(context.Context, *models.DropBox) error { return nil }
@@ -68,6 +70,11 @@ func (f *fakeDropBoxRepository) ConsumeClaim(context.Context, string, time.Time,
 	return nil, nil
 }
 func (f *fakeDropBoxRepository) UpdateDeviceStatus(context.Context, string, string, time.Time) error {
+	return nil
+}
+func (f *fakeDropBoxRepository) TouchLastSeen(_ context.Context, id string, at time.Time) error {
+	f.touchedID = id
+	f.touchedAt = at
 	return nil
 }
 func (f *fakeDropBoxRepository) DeleteByOwner(context.Context, int64, string) error {

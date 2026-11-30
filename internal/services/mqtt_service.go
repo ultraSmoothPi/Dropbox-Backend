@@ -22,3 +22,9 @@ func (s *MQTTService) ReceiveMessage(ctx context.Context, topic string, payload 
 	}
 	return s.dropBoxes.ReceiveMessage(ctx, topic, payload, qos)
 }
+
+// RecordOutbound stores a message the backend published so the debug console
+// can show the full MQTT conversation, including log acknowledgements.
+func (s *MQTTService) RecordOutbound(ctx context.Context, topic string, payload []byte, qos byte) error {
+	return s.debug.ReceiveMessage(ctx, topic, payload, qos)
+}
