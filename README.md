@@ -12,7 +12,7 @@ docker compose up -d
 go run .
 ```
 
-The API listens on `http://localhost:8080`. SeaweedFS runs in Compose for avatar storage. MQTT ingestion is disabled when `MQTT_BROKER_URL` is empty.
+The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Compose. MQTT ingestion is disabled when `MQTT_BROKER_URL` is empty.
 
 | Endpoint | Purpose |
 |---|---|
