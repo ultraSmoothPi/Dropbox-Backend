@@ -7,28 +7,40 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"net"
 	"strconv"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/primary/http/dto"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/services"
 )
 
-type IntrusionHandler struct{ service *services.IntrusionService }
+type IntrusionHandler struct {
+	service *services.IntrusionService
+	cfg     *config.Config
+}
 
-func NewIntrusionHandler(service *services.IntrusionService) *IntrusionHandler {
-	return &IntrusionHandler{service: service}
+func NewIntrusionHandler(service *services.IntrusionService, cfg *config.Config) *IntrusionHandler {
+	return &IntrusionHandler{service: service, cfg: cfg}
 }
 
 func (h *IntrusionHandler) RequireDeviceCertificate(c *fiber.Ctx) error {
-	if c.Get("X-Device-Cert-Verify") != "SUCCESS" {
-		return fiber.NewError(fiber.StatusUnauthorized, "valid device certificate required")
+	deviceID := ""
+	if c.Get("X-Device-Cert-Verify") == "SUCCESS" {
+		deviceID = certificateCommonName(c.Get("X-Device-Cert-Subject"))
+	} else if h.cfg.Env == "local" {
+		// Local development has no TLS-terminating proxy. Permit the webcam
+		// simulator to identify its claimed box only over a loopback connection.
+		remoteIP := net.ParseIP(c.IP())
+		if remoteIP != nil && remoteIP.IsLoopback() {
+			deviceID = c.Get("X-Local-Device-ID")
+		}
 	}
-	deviceID := certificateCommonName(c.Get("X-Device-Cert-Subject"))
 	if _, err := uuid.Parse(deviceID); err != nil {
 		return fiber.NewError(fiber.StatusUnauthorized, "valid device identity required")
 	}

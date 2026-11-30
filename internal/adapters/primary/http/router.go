@@ -13,6 +13,7 @@ type Router struct {
 	DropBoxHandler   *handlers.DropBoxHandler
 	ParcelHandler    *handlers.ParcelHandler
 	IntrusionHandler *handlers.IntrusionHandler
+	LineHandler      *handlers.LineHandler
 }
 
 // handlerWrapper adapts a handler that returns (result, error) into a Fiber
@@ -40,6 +41,10 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Post("/api/v1/auth/logout", r.AuthHandler.Logout)
 	app.Get("/api/v1/auth/session", r.AuthHandler.Session)
 	app.Patch("/api/v1/auth/profile", r.AuthHandler.RequireSession, r.AuthHandler.UpdateProfile)
+	app.Post("/api/v1/line/link", r.AuthHandler.RequireSession, r.LineHandler.StartLink)
+	app.Get("/api/v1/line/link", r.AuthHandler.RequireSession, handlerWrapper(r.LineHandler.Status))
+	app.Delete("/api/v1/line/link", r.AuthHandler.RequireSession, r.LineHandler.Unlink)
+	app.Post("/api/v1/line/webhook", r.LineHandler.Webhook)
 	app.Get("/api/v1/debug/messages", r.AuthHandler.RequireSession, handlerWrapper(r.DebugHandler.List))
 	app.Get("/api/v1/debug/messages/stream", r.AuthHandler.RequireSession, r.DebugHandler.Stream)
 	app.Post("/api/v1/debug/messages", r.AuthHandler.RequireSession, r.DebugHandler.Ingest)

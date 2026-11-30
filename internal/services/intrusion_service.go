@@ -24,13 +24,19 @@ var (
 type IntrusionService struct {
 	events   repositories.IntrusionEventRepository
 	boxes    repositories.DropBoxRepository
+	users    repositories.UserRepository
 	files    repositories.FileRepository
 	analyzer gemini.Analyzer
+	line     LineNotifier
 	model    string
 }
 
-func NewIntrusionService(events repositories.IntrusionEventRepository, boxes repositories.DropBoxRepository, files repositories.FileRepository, analyzer gemini.Analyzer, cfg *config.Config) *IntrusionService {
-	return &IntrusionService{events: events, boxes: boxes, files: files, analyzer: analyzer, model: cfg.GeminiModel}
+type LineNotifier interface {
+	SendText(context.Context, string, string) error
+}
+
+func NewIntrusionService(events repositories.IntrusionEventRepository, boxes repositories.DropBoxRepository, users repositories.UserRepository, files repositories.FileRepository, analyzer gemini.Analyzer, line LineNotifier, cfg *config.Config) *IntrusionService {
+	return &IntrusionService{events: events, boxes: boxes, users: users, files: files, analyzer: analyzer, line: line, model: cfg.GeminiModel}
 }
 
 func (s *IntrusionService) Upload(ctx context.Context, input *models.CreateIntrusionEventInput) (*models.IntrusionEvent, error) {
@@ -179,8 +185,39 @@ func (s *IntrusionService) ProcessNext(ctx context.Context) (bool, error) {
 	if err = s.events.Complete(ctx, *event.ID, analysis, s.model, time.Now().UTC()); err != nil {
 		return true, err
 	}
+	if analysis.Suspicious != nil && *analysis.Suspicious {
+		if notifyErr := s.notifyOwner(ctx, event, analysis); notifyErr != nil {
+			log.Error().Err(notifyErr).Str("event_id", *event.ID).Msg("LINE intrusion notification failed")
+		}
+	}
 	log.Info().Str("event_id", *event.ID).Bool("suspicious", *analysis.Suspicious).Float64("confidence", *analysis.Confidence).Msg("intrusion event analyzed")
 	return true, nil
+}
+
+func (s *IntrusionService) notifyOwner(ctx context.Context, event *models.IntrusionEvent, analysis *models.IntrusionAnalysis) error {
+	if event.DropBoxID == nil || s.line == nil || s.users == nil {
+		return nil
+	}
+	box, err := s.boxes.GetClaimedByID(ctx, *event.DropBoxID)
+	if err != nil {
+		return err
+	}
+	if box.UserID == nil {
+		return nil
+	}
+	user, err := s.users.GetUserByID(ctx, *box.UserID)
+	if err != nil || user == nil || user.LineUserID == nil || *user.LineUserID == "" {
+		return err
+	}
+	name := "your drop box"
+	if box.Name != nil && *box.Name != "" {
+		name = *box.Name
+	}
+	summary := "Possible suspicious activity detected at " + name + "."
+	if analysis.Summary != nil && *analysis.Summary != "" {
+		summary += " " + *analysis.Summary
+	}
+	return s.line.SendText(ctx, *user.LineUserID, summary)
 }
 
 func (s *IntrusionService) Run(ctx context.Context) {

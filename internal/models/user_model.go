@@ -1,14 +1,20 @@
 package models
+
 import "time"
 
 type User struct {
-	Username     *string
-	ID           *int64
-	Email        *string
-	PasswordHash *string
-	AvatarPath   *string
-	CreatedAt    *time.Time
-	UpdatedAt    *time.Time
+	Username          *string
+	ID                *int64
+	Email             *string
+	PasswordHash      *string
+	AvatarPath        *string
+	LineUserID        *string
+	LineLinkCodeHash  *string
+	LineLinkExpiresAt *time.Time
+	LinePendingUserID *string
+	LineLinkNonce     *string
+	CreatedAt         *time.Time
+	UpdatedAt         *time.Time
 }
 
 type LoginCredentials struct {

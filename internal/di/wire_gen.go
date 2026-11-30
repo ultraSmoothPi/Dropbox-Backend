@@ -13,6 +13,7 @@ import (
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/certificate_authority"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gemini"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/gorm"
+	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/line_messaging"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/adapters/secondary/seaweed_fs"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/logger"
@@ -60,8 +61,11 @@ func InitializeApp() (*Application, func(), error) {
 	parcelHandler := handlers.NewParcelHandler(parcelService)
 	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
 	geminiClient := gemini.NewClient(configConfig)
-	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, fileRepository, geminiClient, configConfig)
-	intrusionHandler := handlers.NewIntrusionHandler(intrusionService)
+	line_messagingClient := line_messaging.NewFromConfig(configConfig)
+	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, userRepository, fileRepository, geminiClient, line_messagingClient, configConfig)
+	intrusionHandler := handlers.NewIntrusionHandler(intrusionService, configConfig)
+	lineService := services.NewLineService(userRepository, line_messagingClient, configConfig)
+	lineHandler := handlers.NewLineHandler(lineService, configConfig)
 	router := &http.Router{
 		GeneralHandler:   generalHandler,
 		AuthHandler:      authHandler,
@@ -69,6 +73,7 @@ func InitializeApp() (*Application, func(), error) {
 		DropBoxHandler:   dropBoxHandler,
 		ParcelHandler:    parcelHandler,
 		IntrusionHandler: intrusionHandler,
+		LineHandler:      lineHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {
