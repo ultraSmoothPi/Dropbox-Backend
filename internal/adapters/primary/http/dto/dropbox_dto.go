@@ -14,6 +14,15 @@ func (d CreateDropBoxRequestDTO) ToModel() *models.CreateDropBoxInput {
 	return &models.CreateDropBoxInput{Name: &d.Name, Location: &d.Location}
 }
 
+type UpdateDropBoxRequestDTO struct {
+	Name     string `json:"name"`
+	Location string `json:"location"`
+}
+
+func (d UpdateDropBoxRequestDTO) ToModel() *models.UpdateDropBoxInput {
+	return &models.UpdateDropBoxInput{Name: &d.Name, Location: &d.Location}
+}
+
 type DropBoxResponseDTO struct {
 	ID         *string    `json:"id"`
 	Name       *string    `json:"name"`

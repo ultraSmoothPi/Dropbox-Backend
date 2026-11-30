@@ -55,7 +55,7 @@ func InitializeApp() (*Application, func(), error) {
 	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
 	parcelRepository := repositories.NewParcelRepository(db)
-	parcelService := services.NewParcelService(parcelRepository)
+	parcelService := services.NewParcelService(parcelRepository, dropBoxRepository)
 	parcelHandler := handlers.NewParcelHandler(parcelService)
 	router := &http.Router{
 		GeneralHandler: generalHandler,

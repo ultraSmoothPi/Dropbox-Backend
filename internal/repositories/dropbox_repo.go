@@ -26,6 +26,8 @@ type DropBoxRepository interface {
 	GetPendingClaim(context.Context, string, time.Time) (*models.DropBox, error)
 	ConsumeClaim(context.Context, string, time.Time, string, time.Time, string) (*models.DropBox, error)
 	UpdateDeviceStatus(context.Context, string, string, time.Time) error
+	UpdateByOwner(context.Context, int64, string, string, string, time.Time) (*models.DropBox, error)
+	DeleteByOwner(context.Context, int64, string) error
 }
 
 type dropboxRepo struct{ db *gorm.DB }
@@ -124,4 +126,42 @@ func (r *dropboxRepo) ConsumeClaim(ctx context.Context, tokenHash string, now ti
 		return nil
 	})
 	return result, err
+}
+
+func (r *dropboxRepo) UpdateByOwner(ctx context.Context, userID int64, id, name, location string, now time.Time) (*models.DropBox, error) {
+	var result *models.DropBox
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row dao.DropBox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND id = ?", userID, id).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrDropBoxNotFound
+			}
+			return err
+		}
+		if err := tx.Model(&row).Updates(map[string]any{"name": name, "location": location, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		row.Name = &name
+		row.Location = &location
+		row.UpdatedAt = &now
+		result = row.ToModel()
+		return nil
+	})
+	return result, err
+}
+
+func (r *dropboxRepo) DeleteByOwner(ctx context.Context, userID int64, id string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row dao.DropBox
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND id = ?", userID, id).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrDropBoxNotFound
+			}
+			return err
+		}
+		if err := tx.Where("box_id = ?", id).Delete(&dao.ParcelBox{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("user_id = ? AND id = ?", userID, id).Delete(&dao.DropBox{}).Error
+	})
 }

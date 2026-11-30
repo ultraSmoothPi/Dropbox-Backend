@@ -28,7 +28,10 @@ func (h *ParcelHandler) Create(c *fiber.Ctx) error {
 	}
 	parcel, err := h.service.Create(c.UserContext(), owner, request.ToModel())
 	if errors.Is(err, services.ErrInvalidParcel) {
-		return fiber.NewError(fiber.StatusBadRequest, "trackingId is required; description and carrier must fit their limits")
+		return fiber.NewError(fiber.StatusBadRequest, "trackingId is required, at least one box must be assigned, and description/carrier must fit their limits")
+	}
+	if errors.Is(err, repositories.ErrDropBoxNotFound) {
+		return fiber.NewError(fiber.StatusBadRequest, "one or more boxes were not found or are not yours")
 	}
 	if errors.Is(err, repositories.ErrParcelExists) {
 		return fiber.NewError(fiber.StatusConflict, "tracking id already exists")
@@ -70,16 +73,19 @@ func (h *ParcelHandler) Update(c *fiber.Ctx) error {
 	}
 	parcel, err := h.service.Update(c.UserContext(), owner, c.Params("id"), request.ToModel())
 	if errors.Is(err, services.ErrInvalidParcel) {
-		if request.TrackingID == nil {
+		if request.TrackingID == nil && request.BoxIDs == nil {
 			return fiber.NewError(fiber.StatusBadRequest, "description and carrier must fit their limits")
 		}
-		return fiber.NewError(fiber.StatusBadRequest, "trackingId, description, or carrier is invalid")
+		return fiber.NewError(fiber.StatusBadRequest, "trackingId, boxIds, description, or carrier is invalid")
+	}
+	if errors.Is(err, repositories.ErrDropBoxNotFound) {
+		return fiber.NewError(fiber.StatusBadRequest, "one or more boxes were not found or are not yours")
 	}
 	if errors.Is(err, repositories.ErrParcelNotFound) {
 		return fiber.NewError(fiber.StatusNotFound, "parcel not found")
 	}
 	if errors.Is(err, repositories.ErrParcelNotEditable) {
-		return fiber.NewError(fiber.StatusConflict, "tracking number can no longer be changed")
+		return fiber.NewError(fiber.StatusConflict, "tracking number and boxes can no longer be changed")
 	}
 	if errors.Is(err, repositories.ErrParcelExists) {
 		return fiber.NewError(fiber.StatusConflict, "tracking id already exists")
@@ -93,12 +99,16 @@ func (h *ParcelHandler) Update(c *fiber.Ctx) error {
 }
 
 func (h *ParcelHandler) Check(c *fiber.Ctx) error {
+	box, ok := c.Locals(gatewayDropBoxKey).(*models.DropBox)
+	if !ok || box == nil || box.ID == nil {
+		return fiber.NewError(fiber.StatusUnauthorized, "invalid device token")
+	}
 	var request dto.ParcelCheckRequestDTO
 	if err := c.BodyParser(&request); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid request")
 	}
 	trackingID := strings.TrimSpace(request.TrackingID)
-	parcel, err := h.service.Check(c.UserContext(), trackingID)
+	parcel, err := h.service.Check(c.UserContext(), trackingID, *box.ID)
 	if errors.Is(err, services.ErrInvalidParcel) {
 		return fiber.NewError(fiber.StatusBadRequest, "trackingId is required and must be 128 characters or fewer")
 	}
@@ -129,6 +139,9 @@ func (h *ParcelHandler) Status(c *fiber.Ctx) error {
 	}
 	if errors.Is(err, repositories.ErrParcelNotFound) {
 		return fiber.NewError(fiber.StatusNotFound, "tracking id not found")
+	}
+	if errors.Is(err, repositories.ErrParcelWrongBox) {
+		return fiber.NewError(fiber.StatusConflict, "parcel is not assigned to this box")
 	}
 	if errors.Is(err, repositories.ErrParcelNotEditable) {
 		return fiber.NewError(fiber.StatusConflict, "parcel is already finalized")

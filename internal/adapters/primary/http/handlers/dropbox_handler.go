@@ -81,6 +81,48 @@ func (h *DropBoxHandler) List(c *fiber.Ctx) error {
 	}
 	return c.JSON(dto.GeneralResponse[[]dto.DropBoxResponseDTO]{Data: out})
 }
+func (h *DropBoxHandler) Update(c *fiber.Ctx) error {
+	owner, err := ownerID(c)
+	if err != nil {
+		return err
+	}
+	var req dto.UpdateDropBoxRequestDTO
+	if err = c.BodyParser(&req); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid request")
+	}
+	box, err := h.service.Update(c.UserContext(), owner, c.Params("id"), req.ToModel())
+	if errors.Is(err, services.ErrInvalidDropBox) {
+		return fiber.NewError(fiber.StatusBadRequest, "name is required and location must be 200 characters or fewer")
+	}
+	if errors.Is(err, repositories.ErrDropBoxNotFound) {
+		return fiber.NewError(fiber.StatusNotFound, "drop box not found")
+	}
+	if err != nil {
+		return err
+	}
+	var out dto.DropBoxResponseDTO
+	out.FromModel(box)
+	return c.JSON(dto.GeneralResponse[dto.DropBoxResponseDTO]{Data: out})
+}
+
+func (h *DropBoxHandler) Delete(c *fiber.Ctx) error {
+	owner, err := ownerID(c)
+	if err != nil {
+		return err
+	}
+	err = h.service.Delete(c.UserContext(), owner, c.Params("id"))
+	if errors.Is(err, services.ErrInvalidDropBox) {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid drop box")
+	}
+	if errors.Is(err, repositories.ErrDropBoxNotFound) {
+		return fiber.NewError(fiber.StatusNotFound, "drop box not found")
+	}
+	if err != nil {
+		return err
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 func (h *DropBoxHandler) Onboard(c *fiber.Ctx) error {
 	owner, err := ownerID(c)
 	if err != nil {

@@ -45,6 +45,8 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Get("/api/v1/dropboxes", r.AuthHandler.RequireSession, r.DropBoxHandler.List)
 	app.Post("/api/v1/dropboxes", r.AuthHandler.RequireSession, r.DropBoxHandler.Create)
 	app.Post("/api/v1/dropboxes/:id/onboard", r.AuthHandler.RequireSession, r.DropBoxHandler.Onboard)
+	app.Delete("/api/v1/dropboxes/:id", r.AuthHandler.RequireSession, r.DropBoxHandler.Delete)
+	app.Patch("/api/v1/dropboxes/:id", r.AuthHandler.RequireSession, r.DropBoxHandler.Update)
 	app.Post("/api/v1/devices/claim", r.DropBoxHandler.Claim)
 	app.Get("/api/v1/parcels", r.AuthHandler.RequireSession, r.ParcelHandler.List)
 	app.Post("/api/v1/parcels", r.AuthHandler.RequireSession, r.ParcelHandler.Create)

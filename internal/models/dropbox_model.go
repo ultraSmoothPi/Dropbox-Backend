@@ -24,6 +24,11 @@ type CreateDropBoxInput struct {
 	Location *string
 }
 
+type UpdateDropBoxInput struct {
+	Name     *string
+	Location *string
+}
+
 type OnboardingToken struct {
 	Token     *string
 	ExpiresAt *time.Time

@@ -63,6 +63,31 @@ func (s *DropBoxService) List(ctx context.Context, owner int64) ([]*models.DropB
 	return s.repo.ListByOwner(ctx, owner)
 }
 
+func (s *DropBoxService) Update(ctx context.Context, owner int64, id string, input *models.UpdateDropBoxInput) (*models.DropBox, error) {
+	if owner < 1 || id == "" || input == nil || input.Name == nil {
+		return nil, ErrInvalidDropBox
+	}
+	name := strings.TrimSpace(*input.Name)
+	if name == "" || len(name) > 100 {
+		return nil, ErrInvalidDropBox
+	}
+	location := ""
+	if input.Location != nil {
+		location = strings.TrimSpace(*input.Location)
+		if len(location) > 200 {
+			return nil, ErrInvalidDropBox
+		}
+	}
+	return s.repo.UpdateByOwner(ctx, owner, id, name, location, time.Now().UTC())
+}
+
+func (s *DropBoxService) Delete(ctx context.Context, owner int64, id string) error {
+	if owner < 1 || id == "" {
+		return ErrInvalidDropBox
+	}
+	return s.repo.DeleteByOwner(ctx, owner, id)
+}
+
 func (s *DropBoxService) StartOnboarding(ctx context.Context, owner int64, id string) (*models.DropBox, *models.OnboardingToken, error) {
 	box, err := s.repo.GetByOwner(ctx, owner, id)
 	if err != nil {
