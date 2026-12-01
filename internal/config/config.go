@@ -33,6 +33,7 @@ type LineConfig struct {
 	ChannelAccessToken string `envconfig:"CHANNEL_ACCESS_TOKEN"`
 	LoginChannelID     string `envconfig:"LOGIN_CHANNEL_ID"`
 	LIFFID             string `envconfig:"LIFF_ID"`
+	ImageBaseURL       string `envconfig:"IMAGE_BASE_URL"`
 }
 
 type HTTPConfig struct {

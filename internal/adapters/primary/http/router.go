@@ -14,6 +14,7 @@ type Router struct {
 	ParcelHandler    *handlers.ParcelHandler
 	IntrusionHandler *handlers.IntrusionHandler
 	LineHandler      *handlers.LineHandler
+	LineImageHandler *handlers.LineImageHandler
 	DeviceLogHandler *handlers.DeviceLogHandler
 }
 
@@ -43,6 +44,7 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Get("/api/v1/auth/session", r.AuthHandler.Session)
 	app.Patch("/api/v1/auth/profile", r.AuthHandler.RequireSession, r.AuthHandler.UpdateProfile)
 	app.Get("/api/v1/line/config", r.LineHandler.LIFFConfig)
+	app.Get("/api/v1/line/images/:token", r.LineImageHandler.Read)
 	app.Post("/api/v1/line/link", r.AuthHandler.RequireSession, r.LineHandler.StartLink)
 	app.Post("/api/v1/line/link/complete", r.LineHandler.CompleteLink)
 	app.Get("/api/v1/line/link", r.AuthHandler.RequireSession, handlerWrapper(r.LineHandler.Status))

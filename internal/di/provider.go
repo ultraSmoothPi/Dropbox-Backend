@@ -59,6 +59,7 @@ var HandlerSet = wire.NewSet(
 	handlers.NewParcelHandler,
 	handlers.NewIntrusionHandler,
 	handlers.NewLineHandler,
+	handlers.NewLineImageHandler,
 	handlers.NewDeviceLogHandler,
 )
 

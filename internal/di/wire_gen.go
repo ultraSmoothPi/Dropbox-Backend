@@ -57,7 +57,7 @@ func InitializeApp() (*Application, func(), error) {
 	deviceLogRepository := repositories.NewDeviceLogRepository(db)
 	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
 	line_messagingClient := line_messaging.NewFromConfig(configConfig)
-	lineAlertService := services.NewLineAlertService(userRepository, dropBoxRepository, line_messagingClient)
+	lineAlertService := services.NewLineAlertService(userRepository, dropBoxRepository, fileRepository, line_messagingClient, configConfig)
 	deviceLogService := services.NewDeviceLogService(deviceLogRepository, dropBoxRepository, intrusionEventRepository, fileRepository, lineAlertService)
 	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig, deviceLogService)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
@@ -69,6 +69,7 @@ func InitializeApp() (*Application, func(), error) {
 	intrusionHandler := handlers.NewIntrusionHandler(intrusionService, configConfig)
 	lineService := services.NewLineService(userRepository, line_messagingClient, configConfig)
 	lineHandler := handlers.NewLineHandler(lineService)
+	lineImageHandler := handlers.NewLineImageHandler(lineAlertService)
 	deviceLogHandler := handlers.NewDeviceLogHandler(deviceLogService)
 	router := &http.Router{
 		GeneralHandler:   generalHandler,
@@ -78,6 +79,7 @@ func InitializeApp() (*Application, func(), error) {
 		ParcelHandler:    parcelHandler,
 		IntrusionHandler: intrusionHandler,
 		LineHandler:      lineHandler,
+		LineImageHandler: lineImageHandler,
 		DeviceLogHandler: deviceLogHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 )
@@ -13,13 +14,19 @@ import (
 // LineAlertService formats event notifications and resolves the linked LINE
 // recipient. Domain services call it only after an event is persisted.
 type LineAlertService struct {
-	users repositories.UserRepository
-	boxes repositories.DropBoxRepository
-	line  LineNotifier
+	users        repositories.UserRepository
+	boxes        repositories.DropBoxRepository
+	files        repositories.FileRepository
+	line         LineNotifier
+	imageBaseURL string
+	imageSecret  string
 }
 
-func NewLineAlertService(users repositories.UserRepository, boxes repositories.DropBoxRepository, line LineNotifier) *LineAlertService {
-	return &LineAlertService{users: users, boxes: boxes, line: line}
+func NewLineAlertService(users repositories.UserRepository, boxes repositories.DropBoxRepository, files repositories.FileRepository, line LineNotifier, cfg *config.Config) *LineAlertService {
+	return &LineAlertService{
+		users: users, boxes: boxes, files: files, line: line,
+		imageBaseURL: cfg.Line.ImageBaseURL, imageSecret: cfg.JWTSecret,
+	}
 }
 
 // NotifyDeviceLog sends a LINE message for a newly persisted device log.
@@ -45,7 +52,21 @@ func (s *LineAlertService) NotifyDeviceLog(ctx context.Context, log *models.Devi
 	if details := strings.TrimSpace(string(log.Data)); details != "" && details != "{}" {
 		message += "\nDetails: " + truncateRunes(details, 1200)
 	}
+	if len(log.Images) > 0 {
+		if originalURL, previewURL, ok := lineImageURLs(s.imageBaseURL, s.imageSecret, log.Images[0].Key); ok {
+			return s.notifyWithImage(ctx, *log.UserID, message, originalURL, previewURL)
+		}
+	}
 	return s.notify(ctx, *log.UserID, message)
+}
+
+// ReadNotificationImage serves a signed image URL that LINE can fetch without
+// making the underlying SeaweedFS object publicly browsable.
+func (s *LineAlertService) ReadNotificationImage(ctx context.Context, token string, preview bool) ([]byte, string, error) {
+	if s == nil {
+		return nil, "", ErrLineImageNotFound
+	}
+	return readLineImage(ctx, s.files, s.imageSecret, token, preview)
 }
 
 func (s *LineAlertService) NotifyParcelStatus(ctx context.Context, parcel *models.Parcel, boxID, status string) error {
@@ -78,6 +99,20 @@ func (s *LineAlertService) notify(ctx context.Context, userID int64, message str
 	user, err := s.users.GetUserByID(ctx, userID)
 	if err != nil || user == nil || user.LineUserID == nil || strings.TrimSpace(*user.LineUserID) == "" {
 		return err
+	}
+	return s.line.SendText(ctx, *user.LineUserID, message)
+}
+
+func (s *LineAlertService) notifyWithImage(ctx context.Context, userID int64, message, originalURL, previewURL string) error {
+	if s == nil || s.line == nil || s.users == nil || userID < 1 || strings.TrimSpace(message) == "" {
+		return nil
+	}
+	user, err := s.users.GetUserByID(ctx, userID)
+	if err != nil || user == nil || user.LineUserID == nil || strings.TrimSpace(*user.LineUserID) == "" {
+		return err
+	}
+	if sender, ok := s.line.(LineImageNotifier); ok {
+		return sender.SendTextWithImage(ctx, *user.LineUserID, message, originalURL, previewURL)
 	}
 	return s.line.SendText(ctx, *user.LineUserID, message)
 }

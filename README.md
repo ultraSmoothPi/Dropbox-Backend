@@ -149,19 +149,26 @@ linking, but cannot silently add the Official Account or bypass consent.
 
 ### LINE event alerts
 
-The backend sends a push notification to the linked user for:
+The backend sends push notifications to the linked user for:
 
+- Every newly persisted device log, including parcel, person-detection,
+  tampering, and offline events.
 - A suspicious intrusion analysis from Gemini.
-- A drop box transition from online to offline (MQTT disconnect or Last Will).
 - A gateway parcel status transition to `complete` (stored and ready for pickup)
   or `fail` (the box could not store it).
 
-Offline alerts are emitted only when the persisted device status changes to
-offline, and the event log suppresses another offline alert within five
-minutes. Parcel updates are accepted only while a parcel is `waiting`, so
-repeated gateway status requests cannot send a second alert. Creating a parcel
-tracking entry and its MQTT log do not send separate messages; the finalized
-gateway status is the notification source.
+Only a newly inserted device log sends a log notification, so MQTT redelivery
+does not repeat it. Offline log creation is debounced for five minutes. Parcel
+status transitions are accepted only while a parcel is `waiting`, so repeated
+gateway status requests do not repeat that status notification. A parcel can
+produce both a device-log notification and a gateway-status notification.
+
+New device-log notifications include the first uploaded image when the log has
+one. Set `LINE_IMAGE_BASE_URL` to the public HTTPS API base (for example,
+`https://api.example.com`) to enable image attachments. The API serves the
+original and a resized preview through signed URLs; it does not expose the
+SeaweedFS log/event directories publicly. The URL signature uses `JWT_SECRET`,
+so keep that secret stable if old LINE image messages should continue loading.
 
 ## Layers
 

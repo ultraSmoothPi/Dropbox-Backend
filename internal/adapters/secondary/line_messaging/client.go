@@ -94,3 +94,18 @@ func (c *Client) SendText(ctx context.Context, lineUserID, message string) error
 	body := map[string]any{"to": lineUserID, "messages": []any{map[string]string{"type": "text", "text": message}}}
 	return c.request(ctx, http.MethodPost, "https://api.line.me/v2/bot/message/push", body, nil)
 }
+
+func (c *Client) SendTextWithImage(ctx context.Context, lineUserID, message, originalURL, previewURL string) error {
+	body := map[string]any{
+		"to": lineUserID,
+		"messages": []any{
+			map[string]string{"type": "text", "text": message},
+			map[string]string{
+				"type":               "image",
+				"originalContentUrl": originalURL,
+				"previewImageUrl":    previewURL,
+			},
+		},
+	}
+	return c.request(ctx, http.MethodPost, "https://api.line.me/v2/bot/message/push", body, nil)
+}
