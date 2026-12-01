@@ -3,6 +3,9 @@ package line_messaging
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -91,6 +94,33 @@ func (c *Client) VerifyIDToken(ctx context.Context, idToken, clientID string) (s
 }
 
 func (c *Client) SendText(ctx context.Context, lineUserID, message string) error {
-	body := map[string]any{"to": lineUserID, "messages": []any{map[string]string{"type": "text", "text": message}}}
+	return c.Push(ctx, lineUserID, []any{map[string]string{"type": "text", "text": message}})
+}
+
+// Push sends up to five messages (text, image, flex …) to one LINE user.
+func (c *Client) Push(ctx context.Context, lineUserID string, messages []any) error {
+	body := map[string]any{"to": lineUserID, "messages": messages}
 	return c.request(ctx, http.MethodPost, "https://api.line.me/v2/bot/message/push", body, nil)
+}
+
+// Reply answers a webhook event with its one-time reply token. Replies are
+// free, unlike pushes, so webhook answers should always use this.
+func (c *Client) Reply(ctx context.Context, replyToken string, messages []any) error {
+	body := map[string]any{"replyToken": replyToken, "messages": messages}
+	return c.request(ctx, http.MethodPost, "https://api.line.me/v2/bot/message/reply", body, nil)
+}
+
+// VerifySignature checks the X-Line-Signature header: base64(HMAC-SHA256(body)
+// keyed with the channel secret).
+func VerifySignature(channelSecret string, body []byte, signature string) bool {
+	if channelSecret == "" || signature == "" {
+		return false
+	}
+	given, err := base64.StdEncoding.DecodeString(signature)
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(channelSecret))
+	mac.Write(body)
+	return hmac.Equal(given, mac.Sum(nil))
 }

@@ -56,19 +56,23 @@ func InitializeApp() (*Application, func(), error) {
 	}
 	deviceLogRepository := repositories.NewDeviceLogRepository(db)
 	intrusionEventRepository := repositories.NewIntrusionEventRepository(db)
-	deviceLogService := services.NewDeviceLogService(deviceLogRepository, dropBoxRepository, intrusionEventRepository, fileRepository)
+	parcelRepository := repositories.NewParcelRepository(db)
+	line_messagingClient := line_messaging.NewFromConfig(configConfig)
+	lineImageSigner := services.NewLineImageSigner(configConfig)
+	lineNotifyService := services.NewLineNotifyService(dropBoxRepository, userRepository, parcelRepository, intrusionEventRepository, line_messagingClient, lineImageSigner, configConfig)
+	deviceLogService := services.NewDeviceLogService(deviceLogRepository, dropBoxRepository, intrusionEventRepository, fileRepository, lineNotifyService)
 	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig, deviceLogService)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
-	parcelRepository := repositories.NewParcelRepository(db)
 	parcelService := services.NewParcelService(parcelRepository, dropBoxRepository)
 	parcelHandler := handlers.NewParcelHandler(parcelService)
 	geminiClient := gemini.NewClient(configConfig)
-	line_messagingClient := line_messaging.NewFromConfig(configConfig)
 	intrusionService := services.NewIntrusionService(intrusionEventRepository, dropBoxRepository, userRepository, fileRepository, geminiClient, line_messagingClient, configConfig)
 	intrusionHandler := handlers.NewIntrusionHandler(intrusionService, configConfig)
 	lineService := services.NewLineService(userRepository, line_messagingClient, configConfig)
 	lineHandler := handlers.NewLineHandler(lineService)
 	deviceLogHandler := handlers.NewDeviceLogHandler(deviceLogService)
+	lineBotService := services.NewLineBotService(userRepository, dropBoxRepository, parcelRepository, fileRepository, lineImageSigner, line_messagingClient, configConfig)
+	lineBotHandler := handlers.NewLineBotHandler(lineBotService)
 	router := &http.Router{
 		GeneralHandler:   generalHandler,
 		AuthHandler:      authHandler,
@@ -78,6 +82,7 @@ func InitializeApp() (*Application, func(), error) {
 		IntrusionHandler: intrusionHandler,
 		LineHandler:      lineHandler,
 		DeviceLogHandler: deviceLogHandler,
+		LineBotHandler:   lineBotHandler,
 	}
 	fiber, cleanup2, err := http.NewFiber(configConfig, router)
 	if err != nil {

@@ -47,12 +47,13 @@ type DeviceLogService struct {
 	boxes       repositories.DropBoxRepository
 	intrusions  repositories.IntrusionEventRepository
 	files       repositories.FileRepository
+	notifier    DeviceLogNotifier
 	mu          sync.RWMutex
 	subscribers map[chan *models.DeviceLog]struct{}
 }
 
-func NewDeviceLogService(logs repositories.DeviceLogRepository, boxes repositories.DropBoxRepository, intrusions repositories.IntrusionEventRepository, files repositories.FileRepository) *DeviceLogService {
-	return &DeviceLogService{logs: logs, boxes: boxes, intrusions: intrusions, files: files, subscribers: make(map[chan *models.DeviceLog]struct{})}
+func NewDeviceLogService(logs repositories.DeviceLogRepository, boxes repositories.DropBoxRepository, intrusions repositories.IntrusionEventRepository, files repositories.FileRepository, notifier DeviceLogNotifier) *DeviceLogService {
+	return &DeviceLogService{logs: logs, boxes: boxes, intrusions: intrusions, files: files, notifier: notifier, subscribers: make(map[chan *models.DeviceLog]struct{})}
 }
 
 // ReceiveMessage handles dropbox/{boxId}/logs messages from an authenticated device.
@@ -295,12 +296,17 @@ func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) er
 		return err
 	}
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	for ch := range s.subscribers {
 		select {
 		case ch <- log:
 		default:
 		}
+	}
+	s.mu.RUnlock()
+	// Only newly inserted rows reach here, so a QoS 1 redelivery of the same
+	// eventId never notifies twice.
+	if s.notifier != nil {
+		s.notifier.NotifyLog(log)
 	}
 	return nil
 }

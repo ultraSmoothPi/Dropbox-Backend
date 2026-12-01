@@ -28,6 +28,8 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 | `POST /api/v1/line/link/complete` | Verify LIFF ID token and complete the one-time account link |
 | `GET /api/v1/line/link` | Check whether LINE is linked |
 | `DELETE /api/v1/line/link` | Unlink LINE |
+| `POST /api/v1/line/webhook` | LINE Messaging API webhook (verified by `X-Line-Signature`) |
+| `GET /api/v1/line/images/:token` | Signed, expiring image link used inside LINE notifications |
 | `GET /api/v1/debug/messages?limit=&topic=&search=&channel=` | Query stored MQTT messages; channel can be status, logs, heartbeat, or ack |
 | `GET /api/v1/debug/messages/stream` | Receive live messages over SSE |
 | `GET /api/v1/dropboxes` | List the authenticated user's drop boxes |
@@ -132,8 +134,9 @@ Set it up in LINE Developers:
    LINE_CHANNEL_ACCESS_TOKEN=<Messaging API channel access token>
    ```
 
-   The access token is used for event alert pushes. Account linking itself uses
-   the Login channel ID and LIFF ID.
+   The access token is used for notification pushes and webhook replies.
+   Account linking itself uses the Login channel ID and LIFF ID. See the next
+   section for the webhook settings.
 5. Rebuild and deploy both the backend and frontend. The profile page retrieves
    the LIFF ID from the backend, so no frontend LIFF environment variable is
    needed. Ensure the frontend serves both `/line/link` and
@@ -146,6 +149,55 @@ Set it up in LINE Developers:
 LINE requires the user to approve the add-friend prompt and grant the requested
 `openid`/`profile` access. The LIFF flow combines these steps with account
 linking, but cannot silently add the Official Account or bypass consent.
+
+### LINE Official Account notifications and webhook
+
+Every new `device_logs` row (the same rows the web timeline shows, including
+the server-generated `box.offline`) is pushed to the box owner's linked LINE
+account as a Thai Flex message: title, box name and location, time (ICT),
+tracking number with the parcel's description and carrier, the event photo,
+and buttons to the web (`/logs`, and `/parcels?trackingId=…` for unknown
+parcels). Notes:
+
+- Only newly inserted logs notify, so a QoS 1 redelivery never sends twice.
+- `person.detected` and `box.tampered` arrive in bursts and are limited to one
+  message per box per `LINE_ALERT_COOLDOWN` (default 5 minutes).
+- Logs replayed from the box outbox more than 5 minutes late are marked
+  "แจ้งย้อนหลัง".
+- Pushes run in the background; a slow LINE API never delays the MQTT ack.
+- When Gemini later rates an intrusion as suspicious, a short Thai follow-up
+  with the AI summary is sent.
+- LINE downloads images itself and cannot send the session cookie, so photos are
+  served from `GET /api/v1/line/images/:token`. The token is an HMAC
+  (`LINE_IMAGE_SIGNING_KEY`, falling back to `JWT_SECRET`) over the storage key
+  and an expiry (`LINE_IMAGE_URL_TTL`, default 7 days), and only `logs/` and
+  `events/` keys can be signed. Images are attached only when `PUBLIC_API_URL`
+  is HTTPS, because LINE rejects plain HTTP.
+
+The webhook (`POST /api/v1/line/webhook`) handles:
+
+| Event | Action |
+|---|---|
+| `follow` | Welcome reply; unlinked users get the link-from-profile instructions |
+| `unfollow` | Unlinks the LINE account (pushes to a blocked user would fail) |
+| text / postback `พัสดุ` (`parcels`) | Lists waiting parcels |
+| text / postback `ตู้` / `สถานะ` (`status`) | Lists boxes with online state and last seen |
+| text / postback `ผูกบัญชี` (`link`) | Shows link status or how to link |
+| anything else | Command help |
+
+Postback data may use a `cmd=` prefix (`cmd=parcels`), which suits a rich menu.
+Replies use the free reply API; only notifications use push quota.
+
+Set it up in the Messaging API channel:
+
+1. Copy the **Channel secret** to `LINE_CHANNEL_SECRET`.
+2. Set **Webhook URL** to `https://api.captainistz.me/api/v1/line/webhook`,
+   enable **Use webhook**, and press **Verify** (it sends an empty, signed
+   event list and expects 200).
+3. In LINE Official Account Manager, turn off **Auto-reply messages** and
+   **Greeting message** so only the backend answers.
+4. Set `PUBLIC_API_URL=https://api.captainistz.me` and
+   `WEB_URL=https://cloud.captainistz.me`.
 
 ## Layers
 

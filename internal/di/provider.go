@@ -28,6 +28,8 @@ var MainBindingSet = wire.NewSet(
 	wire.Bind(new(gemini.Analyzer), new(*gemini.Client)),
 	wire.Bind(new(services.LineIdentity), new(*line_messaging.Client)),
 	wire.Bind(new(services.LineNotifier), new(*line_messaging.Client)),
+	wire.Bind(new(services.LineMessenger), new(*line_messaging.Client)),
+	wire.Bind(new(services.DeviceLogNotifier), new(*services.LineNotifyService)),
 	wire.Bind(new(primarymqtt.MessageService), new(*services.MQTTService)),
 	wire.Struct(new(Application), "*"),
 )
@@ -60,6 +62,7 @@ var HandlerSet = wire.NewSet(
 	handlers.NewIntrusionHandler,
 	handlers.NewLineHandler,
 	handlers.NewDeviceLogHandler,
+	handlers.NewLineBotHandler,
 )
 
 var ServiceSet = wire.NewSet(
@@ -72,6 +75,9 @@ var ServiceSet = wire.NewSet(
 	services.NewIntrusionService,
 	services.NewLineService,
 	services.NewDeviceLogService,
+	services.NewLineImageSigner,
+	services.NewLineNotifyService,
+	services.NewLineBotService,
 )
 
 var RepositorySet = wire.NewSet(

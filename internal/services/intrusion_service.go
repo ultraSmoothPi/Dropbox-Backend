@@ -209,13 +209,18 @@ func (s *IntrusionService) notifyOwner(ctx context.Context, event *models.Intrus
 	if err != nil || user == nil || user.LineUserID == nil || *user.LineUserID == "" {
 		return err
 	}
-	name := "your drop box"
+	// The person.detected / box.tampered log already notified the owner with
+	// the photo; this is the follow-up carrying the AI verdict only.
+	name := "ตู้ของคุณ"
 	if box.Name != nil && *box.Name != "" {
 		name = *box.Name
 	}
-	summary := "Possible suspicious activity detected at " + name + "."
+	summary := "🤖 ผลวิเคราะห์ภาพจาก AI (" + name + "): พฤติกรรมน่าสงสัย"
+	if event.CapturedAt != nil {
+		summary += "\nเวลา: " + formatThaiTime(*event.CapturedAt)
+	}
 	if analysis.Summary != nil && *analysis.Summary != "" {
-		summary += " " + *analysis.Summary
+		summary += "\n" + *analysis.Summary
 	}
 	return s.line.SendText(ctx, *user.LineUserID, summary)
 }

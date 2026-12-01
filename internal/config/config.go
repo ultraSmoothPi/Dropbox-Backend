@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -18,6 +19,12 @@ type Config struct {
 	Debug     bool   `envconfig:"DEBUG" default:"false"`
 	JWTSecret string `envconfig:"JWT_SECRET"`
 	WebOrigin string `envconfig:"WEB_ORIGIN" default:"http://localhost:3000"`
+	// WebURL is the frontend base used in links sent to users (LINE buttons).
+	// Empty means the first entry of WEB_ORIGIN.
+	WebURL string `envconfig:"WEB_URL"`
+	// PublicAPIURL is this API's externally reachable base URL. LINE fetches
+	// notification images from it, so it must be HTTPS in production.
+	PublicAPIURL string `envconfig:"PUBLIC_API_URL" default:"http://localhost:8080"`
 
 	HTTP         HTTPConfig      `envconfig:"HTTP"`
 	MQTT         MQTTConfig      `envconfig:"MQTT"`
@@ -33,6 +40,15 @@ type LineConfig struct {
 	ChannelAccessToken string `envconfig:"CHANNEL_ACCESS_TOKEN"`
 	LoginChannelID     string `envconfig:"LOGIN_CHANNEL_ID"`
 	LIFFID             string `envconfig:"LIFF_ID"`
+	// ChannelSecret verifies the X-Line-Signature header of webhook calls.
+	ChannelSecret string `envconfig:"CHANNEL_SECRET"`
+	// ImageSigningKey signs the short-lived image URLs embedded in LINE
+	// messages. Empty falls back to JWT_SECRET.
+	ImageSigningKey string        `envconfig:"IMAGE_SIGNING_KEY"`
+	ImageURLTTL     time.Duration `envconfig:"IMAGE_URL_TTL" default:"168h"`
+	// AlertCooldown is the minimum gap between repeated person.detected or
+	// box.tampered notifications for the same box (both fire in bursts).
+	AlertCooldown time.Duration `envconfig:"ALERT_COOLDOWN" default:"5m"`
 }
 
 type HTTPConfig struct {
@@ -112,6 +128,8 @@ func NewConfig() (*Config, error) {
 		masked.MQTT.Password = "***"
 		masked.GeminiAPIKey = "***"
 		masked.Line.ChannelAccessToken = "***"
+		masked.Line.ChannelSecret = "***"
+		masked.Line.ImageSigningKey = "***"
 		log.Debug().Interface("config", masked).Msg("[Config.ProvideConfig] Config loaded")
 	}
 	if cfg.Env == "prod" && len(cfg.JWTSecret) < 32 {
@@ -119,4 +137,13 @@ func NewConfig() (*Config, error) {
 	}
 
 	return &cfg, nil
+}
+
+// FrontendURL returns the frontend base URL without a trailing slash.
+func (c *Config) FrontendURL() string {
+	url := strings.TrimSpace(c.WebURL)
+	if url == "" {
+		url = strings.TrimSpace(strings.Split(c.WebOrigin, ",")[0])
+	}
+	return strings.TrimRight(url, "/")
 }

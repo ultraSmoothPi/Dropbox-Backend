@@ -15,6 +15,7 @@ type Router struct {
 	IntrusionHandler *handlers.IntrusionHandler
 	LineHandler      *handlers.LineHandler
 	DeviceLogHandler *handlers.DeviceLogHandler
+	LineBotHandler   *handlers.LineBotHandler
 }
 
 // handlerWrapper adapts a handler that returns (result, error) into a Fiber
@@ -47,6 +48,8 @@ func (r *Router) registerV1(app *fiber.App) {
 	app.Post("/api/v1/line/link/complete", r.LineHandler.CompleteLink)
 	app.Get("/api/v1/line/link", r.AuthHandler.RequireSession, handlerWrapper(r.LineHandler.Status))
 	app.Delete("/api/v1/line/link", r.AuthHandler.RequireSession, r.LineHandler.Unlink)
+	app.Post("/api/v1/line/webhook", r.LineBotHandler.Webhook)
+	app.Get("/api/v1/line/images/:token", r.LineBotHandler.Image)
 	app.Get("/api/v1/debug/messages", r.AuthHandler.RequireSession, handlerWrapper(r.DebugHandler.List))
 	app.Get("/api/v1/debug/messages/stream", r.AuthHandler.RequireSession, r.DebugHandler.Stream)
 	app.Post("/api/v1/debug/messages", r.AuthHandler.RequireSession, r.DebugHandler.Ingest)
