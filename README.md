@@ -154,14 +154,12 @@ The backend sends push notifications to the linked user for:
 - Every newly persisted device log, including parcel, person-detection,
   tampering, and offline events.
 - A suspicious intrusion analysis from Gemini.
-- A gateway parcel status transition to `complete` (stored and ready for pickup)
-  or `fail` (the box could not store it).
 
 Only a newly inserted device log sends a log notification, so MQTT redelivery
-does not repeat it. Offline log creation is debounced for five minutes. Parcel
-status transitions are accepted only while a parcel is `waiting`, so repeated
-gateway status requests do not repeat that status notification. A parcel can
-produce both a device-log notification and a gateway-status notification.
+does not repeat it. Offline log creation is debounced for five minutes. A
+completed or failed parcel also sends its dedicated status notification from
+the parcel service, in addition to the notification for its persisted device
+log.
 
 New device-log notifications include the first uploaded image when the log has
 one. Set `LINE_IMAGE_BASE_URL` to the public HTTPS API base (for example,
