@@ -15,7 +15,7 @@ type DeviceLog struct {
 	Severity         *string    `gorm:"column:severity;type:varchar(16);not null;default:'info'"`
 	Source           *string    `gorm:"column:source;type:varchar(16);not null;default:'device'"`
 	Seq              *int64     `gorm:"column:seq;type:bigint"`
-	OccurredAt       *time.Time `gorm:"column:occurred_at;type:timestamptz;not null;index:idx_device_log_box_time,priority:2;index:idx_device_log_user_time,priority:2"`
+	OccurredAt       *time.Time `gorm:"column:occurred_at;type:timestamptz;not null;primaryKey;index:idx_device_log_box_time,priority:2;index:idx_device_log_user_time,priority:2"`
 	ReceivedAt       *time.Time `gorm:"column:received_at;type:timestamptz;not null"`
 	DataJSON         *string    `gorm:"column:data;type:jsonb;not null;default:'{}'"`
 	ImageKeysJSON    *string    `gorm:"column:image_keys;type:jsonb;not null;default:'[]'"`
