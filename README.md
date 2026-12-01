@@ -18,7 +18,7 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 |---|---|
 | `GET /livez` | Process liveness |
 | `GET /readyz` | Database readiness |
-| `POST /api/v1/auth/register` | Create account using multipart fields `username`, `email`, `password`, `avatar` |
+| `POST /api/v1/auth/register` | Create account using multipart fields `username`, `email`, `password`, and optional `avatar` |
 | `POST /api/v1/auth/login` | Authenticate and set the JWT session cookie |
 | `POST /api/v1/auth/logout` | Clear the session cookie |
 | `GET /api/v1/auth/session` | Return the authenticated user |
@@ -45,7 +45,7 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 | `GET /api/v1/logs/stream` | Receive realtime device logs over SSE |
 | `GET /api/v1/logs/:id/images/:index` | Read a log image (owner only) |
 
-Debug, log, drop box and parcel endpoints require the JWT session cookie or a bearer token. Gateway endpoints require a claimed device token: send `Authorization: Bearer <deviceApiToken>` (issued once by `/api/v1/devices/claim`). Gateway checks do not modify data; status is changed only by the gateway status endpoint. Registration accepts JPEG, PNG, and GIF avatars up to 5 MB. Passwords are stored as bcrypt hashes.
+Debug, log, drop box and parcel endpoints require the JWT session cookie or a bearer token. Gateway endpoints require a claimed device token: send `Authorization: Bearer <deviceApiToken>` (issued once by `/api/v1/devices/claim`). Gateway checks do not modify data; status is changed only by the gateway status endpoint. Registration accepts an optional JPEG, PNG, or GIF avatar up to 5 MB. Passwords are stored as bcrypt hashes.
 
 ## Device logs over MQTT
 

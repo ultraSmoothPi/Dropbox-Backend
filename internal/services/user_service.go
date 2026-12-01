@@ -107,14 +107,17 @@ func (s *userService) UpdateProfile(ctx context.Context, id int64, input *models
 	return user, nil
 }
 func (s *userService) Register(ctx context.Context, input *models.RegistrationCredentials) (*models.User, error) {
-	if input == nil || input.Username == nil || input.Email == nil || input.Password == nil || input.Avatar == nil {
+	if input == nil || input.Username == nil || input.Email == nil || input.Password == nil {
 		return nil, ErrInvalidRegistration
 	}
 	username := strings.TrimSpace(*input.Username)
 	email := strings.ToLower(strings.TrimSpace(*input.Email))
 	password := *input.Password
 	address, err := mail.ParseAddress(email)
-	if username == "" || len(username) > 64 || err != nil || address.Address != email || len(password) < 8 || len(password) > 72 || input.Avatar.ContentType == nil || input.Avatar.Data == nil || len(*input.Avatar.Data) == 0 {
+	if username == "" || len(username) > 64 || err != nil || address.Address != email || len(password) < 8 || len(password) > 72 {
+		return nil, ErrInvalidRegistration
+	}
+	if input.Avatar != nil && (input.Avatar.ContentType == nil || input.Avatar.Data == nil || len(*input.Avatar.Data) == 0) {
 		return nil, ErrInvalidRegistration
 	}
 	existing, err := s.repo.GetUser(ctx, email)
@@ -128,19 +131,24 @@ func (s *userService) Register(ctx context.Context, input *models.RegistrationCr
 	if err != nil {
 		return nil, err
 	}
-	file, err := s.files.StoreAvatar(ctx, input.Avatar)
-	if err != nil {
-		return nil, err
+	var file *models.StoredFile
+	if input.Avatar != nil {
+		file, err = s.files.StoreAvatar(ctx, input.Avatar)
+		if err != nil {
+			return nil, err
+		}
 	}
 	now := time.Now().UTC()
 	avatarPath := ""
-	if file.Path != nil {
+	if file != nil && file.Path != nil {
 		avatarPath = *file.Path
 	}
 	passwordHash := string(hash)
 	user := &models.User{Username: &username, Email: &email, PasswordHash: &passwordHash, AvatarPath: &avatarPath, CreatedAt: &now, UpdatedAt: &now}
 	if err = s.repo.CreateUser(ctx, user); err != nil {
-		_ = s.files.Delete(context.WithoutCancel(ctx), file)
+		if file != nil {
+			_ = s.files.Delete(context.WithoutCancel(ctx), file)
+		}
 		if errors.Is(err, repositories.ErrDuplicateUser) {
 			return nil, ErrUserExists
 		}

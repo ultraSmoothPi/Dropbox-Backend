@@ -95,14 +95,14 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 }
 
 func (h *AuthHandler) Register(c *fiber.Ctx) error {
-	avatar, err := h.avatarUpload(c, true)
+	avatar, err := h.avatarUpload(c, false)
 	if err != nil {
 		return err
 	}
 	request := dto.RegisterRequestDTO{Username: c.FormValue("username"), Email: c.FormValue("email"), Password: c.FormValue("password")}
 	user, err := h.service.Register(c.UserContext(), request.ToModel(avatar))
 	if errors.Is(err, services.ErrInvalidRegistration) {
-		return fiber.NewError(fiber.StatusBadRequest, "username, valid email, password (8–72 characters), and avatar are required")
+		return fiber.NewError(fiber.StatusBadRequest, "username, valid email, and password (8–72 characters) are required")
 	}
 	if errors.Is(err, services.ErrUserExists) {
 		return fiber.NewError(fiber.StatusConflict, "an account with this email already exists")
