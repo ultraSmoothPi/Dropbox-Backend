@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
@@ -21,12 +22,30 @@ func NewLineAlertService(users repositories.UserRepository, boxes repositories.D
 	return &LineAlertService{users: users, boxes: boxes, line: line}
 }
 
-func (s *LineAlertService) NotifyBoxOffline(ctx context.Context, box *models.DropBox) error {
-	if s == nil || box == nil || box.UserID == nil {
+// NotifyDeviceLog sends a LINE message for a newly persisted device log.
+// The log ID is deduplicated by the repository before this method is called.
+func (s *LineAlertService) NotifyDeviceLog(ctx context.Context, log *models.DeviceLog) error {
+	if s == nil || log == nil || log.UserID == nil || log.Type == nil {
 		return nil
 	}
-	name := boxDisplayName(box)
-	return s.notify(ctx, *box.UserID, fmt.Sprintf("Your Smart Dropbox %q lost its connection. It may be powered off or disconnected from the network.", name))
+	name := "your Smart Dropbox"
+	if log.DropBoxID != nil && s.boxes != nil {
+		if box, err := s.boxes.GetClaimedByID(ctx, *log.DropBoxID); err == nil {
+			name = boxDisplayName(box)
+		}
+	}
+	severity := models.LogSeverityInfo
+	if log.Severity != nil && strings.TrimSpace(*log.Severity) != "" {
+		severity = strings.TrimSpace(*log.Severity)
+	}
+	message := fmt.Sprintf("Smart Dropbox log\nBox: %s\nEvent: %s\nSeverity: %s", name, *log.Type, severity)
+	if log.OccurredAt != nil {
+		message += "\nTime: " + log.OccurredAt.UTC().Format(time.RFC3339)
+	}
+	if details := strings.TrimSpace(string(log.Data)); details != "" && details != "{}" {
+		message += "\nDetails: " + truncateRunes(details, 1200)
+	}
+	return s.notify(ctx, *log.UserID, message)
 }
 
 func (s *LineAlertService) NotifyParcelStatus(ctx context.Context, parcel *models.Parcel, boxID, status string) error {
@@ -68,4 +87,12 @@ func boxDisplayName(box *models.DropBox) string {
 		return strings.TrimSpace(*box.Name)
 	}
 	return "your Smart Dropbox"
+}
+
+func truncateRunes(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit]) + "…"
 }

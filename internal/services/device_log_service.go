@@ -210,14 +210,8 @@ func (s *DeviceLogService) RecordOffline(ctx context.Context, boxID string, last
 		Severity: &severity, Source: &source, OccurredAt: &now, ReceivedAt: &now,
 		Data: encoded, Images: []models.LogImage{}, ImageStatus: &imageStatus, CreatedAt: &created,
 	}
-	inserted, err := s.record(ctx, log)
-	if err != nil || !inserted || s.alerts == nil {
-		return err
-	}
-	if notifyErr := s.alerts.NotifyBoxOffline(ctx, box); notifyErr != nil {
-		zerologlog.Error().Err(notifyErr).Str("box_id", boxID).Msg("LINE device-offline notification failed")
-	}
-	return nil
+	_, err = s.record(ctx, log)
+	return err
 }
 
 // StoreImage persists an HTTPS-uploaded image and returns the key that the
@@ -304,6 +298,16 @@ func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) (b
 	if err != nil || !inserted {
 		return inserted, err
 	}
+	if s.alerts != nil {
+		// LINE is best-effort and must not delay MQTT ingestion or the SSE feed.
+		go func(deviceLog *models.DeviceLog) {
+			notifyCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if notifyErr := s.alerts.NotifyDeviceLog(notifyCtx, deviceLog); notifyErr != nil {
+				zerologlog.Error().Err(notifyErr).Str("log_id", valueOrEmpty(deviceLog.ID)).Msg("LINE device log notification failed")
+			}
+		}(log)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for ch := range s.subscribers {
@@ -313,6 +317,13 @@ func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) (b
 		}
 	}
 	return true, nil
+}
+
+func valueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func validLogImageKey(key, boxID, eventID string) bool {
