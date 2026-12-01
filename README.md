@@ -147,6 +147,22 @@ LINE requires the user to approve the add-friend prompt and grant the requested
 `openid`/`profile` access. The LIFF flow combines these steps with account
 linking, but cannot silently add the Official Account or bypass consent.
 
+### LINE event alerts
+
+The backend sends a push notification to the linked user for:
+
+- A suspicious intrusion analysis from Gemini.
+- A drop box transition from online to offline (MQTT disconnect or Last Will).
+- A gateway parcel status transition to `complete` (stored and ready for pickup)
+  or `fail` (the box could not store it).
+
+Offline alerts are emitted only when the persisted device status changes to
+offline, and the event log suppresses another offline alert within five
+minutes. Parcel updates are accepted only while a parcel is `waiting`, so
+repeated gateway status requests cannot send a second alert. Creating a parcel
+tracking entry and its MQTT log do not send separate messages; the finalized
+gateway status is the notification source.
+
 ## Layers
 
 ```text

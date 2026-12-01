@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	zerologlog "github.com/rs/zerolog/log"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 )
@@ -47,12 +48,13 @@ type DeviceLogService struct {
 	boxes       repositories.DropBoxRepository
 	intrusions  repositories.IntrusionEventRepository
 	files       repositories.FileRepository
+	alerts      *LineAlertService
 	mu          sync.RWMutex
 	subscribers map[chan *models.DeviceLog]struct{}
 }
 
-func NewDeviceLogService(logs repositories.DeviceLogRepository, boxes repositories.DropBoxRepository, intrusions repositories.IntrusionEventRepository, files repositories.FileRepository) *DeviceLogService {
-	return &DeviceLogService{logs: logs, boxes: boxes, intrusions: intrusions, files: files, subscribers: make(map[chan *models.DeviceLog]struct{})}
+func NewDeviceLogService(logs repositories.DeviceLogRepository, boxes repositories.DropBoxRepository, intrusions repositories.IntrusionEventRepository, files repositories.FileRepository, alerts *LineAlertService) *DeviceLogService {
+	return &DeviceLogService{logs: logs, boxes: boxes, intrusions: intrusions, files: files, alerts: alerts, subscribers: make(map[chan *models.DeviceLog]struct{})}
 }
 
 // ReceiveMessage handles dropbox/{boxId}/logs messages from an authenticated device.
@@ -76,7 +78,8 @@ func (s *DeviceLogService) ReceiveMessage(ctx context.Context, topic string, pay
 	if err != nil {
 		return err
 	}
-	return s.record(ctx, log)
+	_, err = s.record(ctx, log)
+	return err
 }
 
 func (s *DeviceLogService) fromEnvelope(ctx context.Context, boxID string, envelope *models.DeviceLogEnvelope) (*models.DeviceLog, error) {
@@ -207,7 +210,14 @@ func (s *DeviceLogService) RecordOffline(ctx context.Context, boxID string, last
 		Severity: &severity, Source: &source, OccurredAt: &now, ReceivedAt: &now,
 		Data: encoded, Images: []models.LogImage{}, ImageStatus: &imageStatus, CreatedAt: &created,
 	}
-	return s.record(ctx, log)
+	inserted, err := s.record(ctx, log)
+	if err != nil || !inserted || s.alerts == nil {
+		return err
+	}
+	if notifyErr := s.alerts.NotifyBoxOffline(ctx, box); notifyErr != nil {
+		zerologlog.Error().Err(notifyErr).Str("box_id", boxID).Msg("LINE device-offline notification failed")
+	}
+	return nil
 }
 
 // StoreImage persists an HTTPS-uploaded image and returns the key that the
@@ -289,10 +299,10 @@ func (s *DeviceLogService) Subscribe() (<-chan *models.DeviceLog, func()) {
 	return ch, cancel
 }
 
-func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) error {
+func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) (bool, error) {
 	inserted, err := s.logs.Create(ctx, log)
 	if err != nil || !inserted {
-		return err
+		return inserted, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -302,7 +312,7 @@ func (s *DeviceLogService) record(ctx context.Context, log *models.DeviceLog) er
 		default:
 		}
 	}
-	return nil
+	return true, nil
 }
 
 func validLogImageKey(key, boxID, eventID string) bool {

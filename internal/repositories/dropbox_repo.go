@@ -25,7 +25,7 @@ type DropBoxRepository interface {
 	SetClaimToken(context.Context, int64, string, string, time.Time) error
 	GetPendingClaim(context.Context, string, time.Time) (*models.DropBox, error)
 	ConsumeClaim(context.Context, string, time.Time, string, time.Time, string) (*models.DropBox, error)
-	UpdateDeviceStatus(context.Context, string, string, time.Time) error
+	UpdateDeviceStatus(context.Context, string, string, time.Time) (bool, error)
 	TouchLastSeen(context.Context, string, time.Time) error
 	UpdateByOwner(context.Context, int64, string, string, string, time.Time) (*models.DropBox, error)
 	DeleteByOwner(context.Context, int64, string) error
@@ -87,9 +87,11 @@ func (r *dropboxRepo) SetClaimToken(ctx context.Context, userID int64, id, token
 	return nil
 }
 
-func (r *dropboxRepo) UpdateDeviceStatus(ctx context.Context, id, status string, at time.Time) error {
-	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).Where("id = ? AND claimed_at IS NOT NULL", id).Updates(map[string]any{"status": status, "last_seen_at": at, "updated_at": at})
-	return result.Error
+func (r *dropboxRepo) UpdateDeviceStatus(ctx context.Context, id, status string, at time.Time) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&dao.DropBox{}).
+		Where("id = ? AND claimed_at IS NOT NULL AND status IS DISTINCT FROM ?", id, status).
+		Updates(map[string]any{"status": status, "last_seen_at": at, "updated_at": at})
+	return result.RowsAffected > 0, result.Error
 }
 
 // TouchLastSeen records heartbeat liveness without changing the presence

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	zerologlog "github.com/rs/zerolog/log"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
 )
@@ -14,12 +15,13 @@ import (
 var ErrInvalidParcel = errors.New("invalid parcel")
 
 type ParcelService struct {
-	repo  repositories.ParcelRepository
-	boxes repositories.DropBoxRepository
+	repo   repositories.ParcelRepository
+	boxes  repositories.DropBoxRepository
+	alerts *LineAlertService
 }
 
-func NewParcelService(repo repositories.ParcelRepository, boxes repositories.DropBoxRepository) *ParcelService {
-	return &ParcelService{repo: repo, boxes: boxes}
+func NewParcelService(repo repositories.ParcelRepository, boxes repositories.DropBoxRepository, alerts *LineAlertService) *ParcelService {
+	return &ParcelService{repo: repo, boxes: boxes, alerts: alerts}
 }
 
 func (s *ParcelService) Create(ctx context.Context, owner int64, input *models.CreateParcelInput) (*models.Parcel, error) {
@@ -115,7 +117,16 @@ func (s *ParcelService) SetStatus(ctx context.Context, trackingID, status, boxID
 	if !ok || boxID == "" || (status != models.ParcelStatusComplete && status != models.ParcelStatusFail) {
 		return nil, ErrInvalidParcel
 	}
-	return s.repo.SetStatusByTrackingID(ctx, trackingID, status, boxID, time.Now().UTC())
+	parcel, err := s.repo.SetStatusByTrackingID(ctx, trackingID, status, boxID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if s.alerts != nil {
+		if notifyErr := s.alerts.NotifyParcelStatus(ctx, parcel, boxID, status); notifyErr != nil {
+			zerologlog.Error().Err(notifyErr).Str("parcel_id", stringValue(parcel.ID)).Msg("LINE parcel notification failed")
+		}
+	}
+	return parcel, nil
 }
 
 func (s *ParcelService) Delete(ctx context.Context, owner int64, id string) error {
@@ -157,6 +168,13 @@ func normalizeTrackingID(value string) (string, bool) {
 		return "", false
 	}
 	return value, true
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func normalizeOptionalText(value *string, max int) (string, bool) {

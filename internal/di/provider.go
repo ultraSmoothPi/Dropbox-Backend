@@ -70,6 +70,7 @@ var ServiceSet = wire.NewSet(
 	services.NewParcelService,
 	services.NewMQTTService,
 	services.NewIntrusionService,
+	services.NewLineAlertService,
 	services.NewLineService,
 	services.NewDeviceLogService,
 )

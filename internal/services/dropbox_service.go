@@ -189,13 +189,14 @@ func (s *DropBoxService) handleStatus(ctx context.Context, boxID string, payload
 		return nil
 	}
 	now := time.Now().UTC()
-	if err := s.repo.UpdateDeviceStatus(ctx, boxID, status, now); err != nil {
+	changed, err := s.repo.UpdateDeviceStatus(ctx, boxID, status, now)
+	if err != nil {
 		return err
 	}
 	// An offline status is either the device's graceful disconnect or the
 	// broker's Last Will. Both mean the box is unreachable, so record one
 	// server-side log per outage (debounced inside the log service).
-	if status == "offline" && s.logs != nil {
+	if status == "offline" && changed && s.logs != nil {
 		return s.logs.RecordOffline(ctx, boxID, &now)
 	}
 	return nil

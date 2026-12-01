@@ -69,8 +69,8 @@ func (f *fakeDropBoxRepository) GetPendingClaim(context.Context, string, time.Ti
 func (f *fakeDropBoxRepository) ConsumeClaim(context.Context, string, time.Time, string, time.Time, string) (*models.DropBox, error) {
 	return nil, nil
 }
-func (f *fakeDropBoxRepository) UpdateDeviceStatus(context.Context, string, string, time.Time) error {
-	return nil
+func (f *fakeDropBoxRepository) UpdateDeviceStatus(context.Context, string, string, time.Time) (bool, error) {
+	return false, nil
 }
 func (f *fakeDropBoxRepository) TouchLastSeen(_ context.Context, id string, at time.Time) error {
 	f.touchedID = id
@@ -95,7 +95,7 @@ func ownedBoxes(ids ...string) *fakeDropBoxRepository {
 
 func TestCreateParcelRequiresBox(t *testing.T) {
 	trackingID := "TRK-1"
-	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1")).Create(context.Background(), 1, &models.CreateParcelInput{TrackingID: &trackingID}); err != ErrInvalidParcel {
+	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1"), nil).Create(context.Background(), 1, &models.CreateParcelInput{TrackingID: &trackingID}); err != ErrInvalidParcel {
 		t.Fatalf("error = %v, want %v", err, ErrInvalidParcel)
 	}
 }
@@ -103,7 +103,7 @@ func TestCreateParcelRequiresBox(t *testing.T) {
 func TestCreateParcelRejectsUnownedBox(t *testing.T) {
 	trackingID := "TRK-1"
 	input := &models.CreateParcelInput{TrackingID: &trackingID, BoxIDs: []string{"box-2"}}
-	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1")).Create(context.Background(), 1, input); err != repositories.ErrDropBoxNotFound {
+	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1"), nil).Create(context.Background(), 1, input); err != repositories.ErrDropBoxNotFound {
 		t.Fatalf("error = %v, want %v", err, repositories.ErrDropBoxNotFound)
 	}
 }
@@ -112,7 +112,7 @@ func TestCreateParcelAssignsDedupedBoxes(t *testing.T) {
 	trackingID := "TRK-1"
 	repository := &fakeParcelRepository{}
 	input := &models.CreateParcelInput{TrackingID: &trackingID, BoxIDs: []string{"box-1", "box-2", "box-1"}}
-	parcel, err := NewParcelService(repository, ownedBoxes("box-1", "box-2")).Create(context.Background(), 1, input)
+	parcel, err := NewParcelService(repository, ownedBoxes("box-1", "box-2"), nil).Create(context.Background(), 1, input)
 	if err != nil {
 		t.Fatalf("Create returned error: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestCreateParcelAssignsDedupedBoxes(t *testing.T) {
 func TestUpdateParcelDescriptionOnly(t *testing.T) {
 	repository := &fakeParcelRepository{}
 	description := "Books"
-	parcel, err := NewParcelService(repository, ownedBoxes()).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{Description: &description})
+	parcel, err := NewParcelService(repository, ownedBoxes(), nil).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{Description: &description})
 	if err != nil {
 		t.Fatalf("Update returned error: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestUpdateParcelDescriptionOnly(t *testing.T) {
 func TestUpdateParcelCarrierOnly(t *testing.T) {
 	repository := &fakeParcelRepository{}
 	carrier := "UPS"
-	parcel, err := NewParcelService(repository, ownedBoxes()).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{Carrier: &carrier})
+	parcel, err := NewParcelService(repository, ownedBoxes(), nil).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{Carrier: &carrier})
 	if err != nil {
 		t.Fatalf("Update returned error: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestUpdateParcelCarrierOnly(t *testing.T) {
 }
 
 func TestUpdateParcelRejectsEmptyInput(t *testing.T) {
-	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes()).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{}); err != ErrInvalidParcel {
+	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes(), nil).Update(context.Background(), 1, "parcel-id", &models.UpdateParcelInput{}); err != ErrInvalidParcel {
 		t.Fatalf("error = %v, want %v", err, ErrInvalidParcel)
 	}
 }
@@ -178,7 +178,7 @@ func TestUpdateParcelRejectsEmptyInput(t *testing.T) {
 func TestUpdateParcelRejectsUnownedBox(t *testing.T) {
 	boxIDs := []string{"box-2"}
 	input := &models.UpdateParcelInput{BoxIDs: &boxIDs}
-	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1")).Update(context.Background(), 1, "parcel-id", input); err != repositories.ErrDropBoxNotFound {
+	if _, err := NewParcelService(&fakeParcelRepository{}, ownedBoxes("box-1"), nil).Update(context.Background(), 1, "parcel-id", input); err != repositories.ErrDropBoxNotFound {
 		t.Fatalf("error = %v, want %v", err, repositories.ErrDropBoxNotFound)
 	}
 }
