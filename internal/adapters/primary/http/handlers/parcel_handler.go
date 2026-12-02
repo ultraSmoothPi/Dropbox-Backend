@@ -120,7 +120,7 @@ func (h *ParcelHandler) Check(c *fiber.Ctx) error {
 		return err
 	}
 	response := dto.ParcelCheckResponseDTO{TrackingID: trackingID, Status: parcel.Status}
-	response.Valid = parcel.Status != nil && *parcel.Status == models.ParcelStatusWaiting
+	response.Valid = models.IsParcelRetryable(parcel.Status)
 	return c.JSON(dto.GeneralResponse[dto.ParcelCheckResponseDTO]{Data: response})
 }
 
@@ -167,7 +167,7 @@ func (h *ParcelHandler) Delete(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusNotFound, "parcel not found")
 	}
 	if errors.Is(err, repositories.ErrParcelNotEditable) {
-		return fiber.NewError(fiber.StatusConflict, "only waiting parcels can be deleted")
+		return fiber.NewError(fiber.StatusConflict, "only waiting or failed parcels can be deleted")
 	}
 	if err != nil {
 		return err

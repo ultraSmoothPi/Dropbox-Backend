@@ -25,7 +25,7 @@ type ParcelRepository interface {
 	GetByTrackingIDForBox(context.Context, string, string) (*models.Parcel, error)
 	UpdateByOwner(context.Context, int64, string, *models.UpdateParcelInput, time.Time) (*models.Parcel, error)
 	SetStatusByTrackingID(context.Context, string, string, string, time.Time) (*models.Parcel, error)
-	DeleteIfWaiting(context.Context, int64, string) error
+	DeleteIfRetryable(context.Context, int64, string) error
 }
 
 type parcelRepo struct{ db *gorm.DB }
@@ -115,8 +115,7 @@ func (r *parcelRepo) UpdateByOwner(ctx context.Context, userID int64, id string,
 			}
 			return err
 		}
-		waiting := row.Status != nil && *row.Status == models.ParcelStatusWaiting
-		if (input.TrackingID != nil || input.BoxIDs != nil) && !waiting {
+		if (input.TrackingID != nil || input.BoxIDs != nil) && !models.IsParcelRetryable(row.Status) {
 			return ErrParcelNotEditable
 		}
 		updates := map[string]any{"updated_at": now}
@@ -182,7 +181,7 @@ func (r *parcelRepo) SetStatusByTrackingID(ctx context.Context, trackingID, stat
 				}
 			}
 		}
-		if row.Status == nil || *row.Status != models.ParcelStatusWaiting {
+		if !models.IsParcelRetryable(row.Status) {
 			return ErrParcelNotEditable
 		}
 		updates := map[string]any{"status": status, "updated_at": now}
@@ -203,7 +202,7 @@ func (r *parcelRepo) SetStatusByTrackingID(ctx context.Context, trackingID, stat
 	return result, err
 }
 
-func (r *parcelRepo) DeleteIfWaiting(ctx context.Context, userID int64, id string) error {
+func (r *parcelRepo) DeleteIfRetryable(ctx context.Context, userID int64, id string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var row dao.Parcel
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND id = ?", userID, id).First(&row).Error; err != nil {
@@ -212,7 +211,7 @@ func (r *parcelRepo) DeleteIfWaiting(ctx context.Context, userID int64, id strin
 			}
 			return err
 		}
-		if row.Status == nil || *row.Status != models.ParcelStatusWaiting {
+		if !models.IsParcelRetryable(row.Status) {
 			return ErrParcelNotEditable
 		}
 		if err := tx.Where("parcel_id = ?", id).Delete(&dao.ParcelBox{}).Error; err != nil {

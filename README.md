@@ -36,16 +36,16 @@ The API listens on `http://localhost:8080`. SeaweedFS and TimescaleDB run in Com
 | `POST /api/v1/devices/claim` | Claim a device with a one-time token + CSR; returns the device certificate and `deviceApiToken` |
 | `GET /api/v1/parcels` | List the authenticated user's parcels |
 | `POST /api/v1/parcels` | Add a parcel (`{ "trackingId": "TRK-1001", "description": "", "carrier": "" }`) |
-| `PATCH /api/v1/parcels/:id` | Change description/carrier any time; change tracking number only while waiting |
-| `DELETE /api/v1/parcels/:id` | Delete a parcel while it is waiting |
+| `PATCH /api/v1/parcels/:id` | Change description/carrier any time; change tracking number or boxes while waiting or failed |
+| `DELETE /api/v1/parcels/:id` | Delete a parcel while waiting or failed |
 | `POST /api/v1/gateway/parcels/check` | Read-only tracking-ID validation; returns `valid` and current status |
-| `POST /api/v1/gateway/parcels/status` | Gateway sets `complete` or `fail` for a waiting parcel |
+| `POST /api/v1/gateway/parcels/status` | Gateway sets `complete` or `fail` for a waiting or previously failed parcel |
 | `PUT /api/v1/device/logs/:eventId/images/:index?kind=parcel` | Device uploads a log image over mTLS and receives its storage key |
 | `GET /api/v1/logs?limit=` | List the authenticated user's device logs |
 | `GET /api/v1/logs/stream` | Receive realtime device logs over SSE |
 | `GET /api/v1/logs/:id/images/:index` | Read a log image (owner only) |
 
-Debug, log, drop box and parcel endpoints require the JWT session cookie or a bearer token. Gateway endpoints require a claimed device token: send `Authorization: Bearer <deviceApiToken>` (issued once by `/api/v1/devices/claim`). Gateway checks do not modify data; status is changed only by the gateway status endpoint. Registration accepts an optional JPEG, PNG, or GIF avatar up to 5 MB. Passwords are stored as bcrypt hashes.
+Debug, log, drop box and parcel endpoints require the JWT session cookie or a bearer token. Gateway endpoints require a claimed device token: send `Authorization: Bearer <deviceApiToken>` (issued once by `/api/v1/devices/claim`). Gateway checks do not modify data; status is changed only by the gateway status endpoint. A `fail` parcel remains eligible for another scan and can transition to `complete` or fail again; `complete` is terminal. Registration accepts an optional JPEG, PNG, or GIF avatar up to 5 MB. Passwords are stored as bcrypt hashes.
 
 ## Device logs over MQTT
 

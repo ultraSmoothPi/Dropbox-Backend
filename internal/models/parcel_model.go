@@ -8,6 +8,10 @@ const (
 	ParcelStatusFail     = "fail"
 )
 
+func IsParcelRetryable(status *string) bool {
+	return status != nil && (*status == ParcelStatusWaiting || *status == ParcelStatusFail)
+}
+
 type Parcel struct {
 	ID               *string
 	UserID           *int64

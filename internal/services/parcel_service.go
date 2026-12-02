@@ -137,10 +137,10 @@ func (s *ParcelService) Delete(ctx context.Context, owner int64, id string) erro
 	if err != nil {
 		return err
 	}
-	if parcel.Status == nil || *parcel.Status != models.ParcelStatusWaiting {
+	if !models.IsParcelRetryable(parcel.Status) {
 		return repositories.ErrParcelNotEditable
 	}
-	return s.repo.DeleteIfWaiting(ctx, owner, id)
+	return s.repo.DeleteIfRetryable(ctx, owner, id)
 }
 
 func (s *ParcelService) validateOwnedBoxes(ctx context.Context, owner int64, boxIDs []string) error {

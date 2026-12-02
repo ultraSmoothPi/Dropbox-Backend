@@ -34,7 +34,7 @@ func (f *fakeParcelRepository) UpdateByOwner(_ context.Context, _ int64, _ strin
 func (f *fakeParcelRepository) SetStatusByTrackingID(context.Context, string, string, string, time.Time) (*models.Parcel, error) {
 	return nil, nil
 }
-func (f *fakeParcelRepository) DeleteIfWaiting(context.Context, int64, string) error { return nil }
+func (f *fakeParcelRepository) DeleteIfRetryable(context.Context, int64, string) error { return nil }
 
 type fakeDropBoxRepository struct {
 	boxes     []*models.DropBox
