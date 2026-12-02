@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	zerologlog "github.com/rs/zerolog/log"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/config"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/models"
 	"github.com/ultrasmoothpi/dropbox-backend/internal/repositories"
@@ -27,16 +28,21 @@ type CertificateIssuer interface {
 	IssueClientCertificate(context.Context, string, string, time.Duration) (*models.IssuedDeviceCertificate, error)
 }
 
+type BoxOnboardingNotifier interface {
+	NotifyBoxOnboarded(context.Context, *models.DropBox) error
+}
+
 type DropBoxService struct {
 	repo              repositories.DropBoxRepository
 	issuer            CertificateIssuer
 	logs              *DeviceLogService
+	alerts            BoxOnboardingNotifier
 	claimTTL, certTTL time.Duration
 	mtlsURL           string
 }
 
-func NewDropBoxService(repo repositories.DropBoxRepository, issuer CertificateIssuer, cfg *config.Config, logs *DeviceLogService) *DropBoxService {
-	return &DropBoxService{repo: repo, issuer: issuer, logs: logs, claimTTL: cfg.Device.ClaimTTL, certTTL: cfg.Device.CertTTL, mtlsURL: cfg.MQTT.MTLSURL}
+func NewDropBoxService(repo repositories.DropBoxRepository, issuer CertificateIssuer, cfg *config.Config, logs *DeviceLogService, alerts BoxOnboardingNotifier) *DropBoxService {
+	return &DropBoxService{repo: repo, issuer: issuer, logs: logs, alerts: alerts, claimTTL: cfg.Device.ClaimTTL, certTTL: cfg.Device.CertTTL, mtlsURL: cfg.MQTT.MTLSURL}
 }
 
 func (s *DropBoxService) Create(ctx context.Context, owner int64, input *models.CreateDropBoxInput) (*models.DropBox, error) {
@@ -142,6 +148,15 @@ func (s *DropBoxService) Claim(ctx context.Context, input *models.ClaimDeviceInp
 	box, err = s.repo.ConsumeClaim(ctx, hash, now, *cert.Serial, *cert.ExpiresAt, deviceTokenHash)
 	if err != nil {
 		return nil, err
+	}
+	if s.alerts != nil {
+		go func(onboardedBox *models.DropBox) {
+			notifyCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if notifyErr := s.alerts.NotifyBoxOnboarded(notifyCtx, onboardedBox); notifyErr != nil {
+				zerologlog.Error().Err(notifyErr).Str("box_id", valueOrEmpty(onboardedBox.ID)).Msg("LINE box onboarding notification failed")
+			}
+		}(box)
 	}
 	prefix := "dropbox/" + *box.ID
 	return &models.ClaimedDevice{DropBox: box, Certificate: cert, BrokerURL: &s.mtlsURL, TopicPrefix: &prefix, DeviceAPIToken: &deviceToken}, nil

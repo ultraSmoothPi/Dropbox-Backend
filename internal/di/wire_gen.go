@@ -59,7 +59,7 @@ func InitializeApp() (*Application, func(), error) {
 	line_messagingClient := line_messaging.NewFromConfig(configConfig)
 	lineAlertService := services.NewLineAlertService(userRepository, dropBoxRepository, fileRepository, line_messagingClient, configConfig)
 	deviceLogService := services.NewDeviceLogService(deviceLogRepository, dropBoxRepository, intrusionEventRepository, fileRepository, lineAlertService)
-	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig, deviceLogService)
+	dropBoxService := services.NewDropBoxService(dropBoxRepository, certificateAuthority, configConfig, deviceLogService, lineAlertService)
 	dropBoxHandler := handlers.NewDropBoxHandler(dropBoxService)
 	parcelRepository := repositories.NewParcelRepository(db)
 	parcelService := services.NewParcelService(parcelRepository, dropBoxRepository, lineAlertService)

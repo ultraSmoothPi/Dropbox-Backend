@@ -28,6 +28,7 @@ var MainBindingSet = wire.NewSet(
 	wire.Bind(new(gemini.Analyzer), new(*gemini.Client)),
 	wire.Bind(new(services.LineIdentity), new(*line_messaging.Client)),
 	wire.Bind(new(services.LineNotifier), new(*line_messaging.Client)),
+	wire.Bind(new(services.BoxOnboardingNotifier), new(*services.LineAlertService)),
 	wire.Bind(new(primarymqtt.MessageService), new(*services.MQTTService)),
 	wire.Struct(new(Application), "*"),
 )

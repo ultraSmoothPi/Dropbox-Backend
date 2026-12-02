@@ -154,6 +154,11 @@ The backend sends push notifications to the linked user for:
 - Every newly persisted device log, including parcel, person-detection,
   tampering, and offline events.
 - A suspicious intrusion analysis from Gemini.
+- A box successfully claimed by its device during onboarding.
+
+The onboarding alert is sent after the one-time claim succeeds and its device
+certificate is issued; creating or refreshing the onboarding QR alone does not
+send a message. LINE delivery is best-effort and does not block device claim.
 
 Only a newly inserted device log sends a log notification, so MQTT redelivery
 does not repeat it. Offline log creation is debounced for five minutes. A

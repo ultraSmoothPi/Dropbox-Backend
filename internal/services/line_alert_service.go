@@ -92,6 +92,14 @@ func (s *LineAlertService) NotifyParcelStatus(ctx context.Context, parcel *model
 	return s.notify(ctx, *parcel.UserID, message)
 }
 
+func (s *LineAlertService) NotifyBoxOnboarded(ctx context.Context, box *models.DropBox) error {
+	if s == nil || box == nil || box.ID == nil || box.UserID == nil {
+		return nil
+	}
+	message := fmt.Sprintf("Smart Dropbox onboarded\nBox: %s\nID: %s", boxDisplayName(box), *box.ID)
+	return s.notify(ctx, *box.UserID, message)
+}
+
 func (s *LineAlertService) notify(ctx context.Context, userID int64, message string) error {
 	if s == nil || s.line == nil || s.users == nil || userID < 1 || strings.TrimSpace(message) == "" {
 		return nil
